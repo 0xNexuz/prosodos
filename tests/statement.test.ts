@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { canonicalJson } from "@/lib/fingerprint";
+import { sampleStatement } from "@/lib/sample";
+import { RULES, buildStatement, classify, fingerprintOf, formatAmount } from "@/lib/statement";
+import type { Payment, PriceBook, PriceQuote, TokenMeta } from "@/lib/types";
+
+const coin: TokenMeta = { mint: "C", symbol: "USDC", name: "USD Coin", coinId: "usd-coin", topPool: null, liquidityUsd: null };
+const tail: TokenMeta = { mint: "T", symbol: "TAIL", name: "Tail", coinId: null, topPool: "PoolT", liquidityUsd: 80_000 };
+const poolQuote = (over: Partial<PriceQuote> = {}): PriceQuote => ({ unitPrice: 150, unitPriceUsd: 0.1, dayVolumeUsd: 50_000, source: { kind: "pool", ref: "PoolT", day: "2026-10-10", exactDay: true }, ...over });
+
+describe("classify", () => {
+  it("counts listed coins", () => {
+    expect(classify(coin, { unitPrice: 1500, unitPriceUsd: null, dayVolumeUsd: null, source: { kind: "coin", ref: "usd-coin", day: "2026-10-10", exactDay: true } }, null).confidence).toBe("solid");
+  });
+  it("counts a long-tail payment the market could absorb", () => {
+    expect(classify(tail, poolQuote(), 4_000).confidence).toBe("solid");
+  });
+  it("flags low liquidity as thin", () => {
+    expect(classify({ ...tail, liquidityUsd: RULES.minLiquidityUsd - 1 }, poolQuote(), 100).confidence).toBe("thin");
+    expect(classify({ ...tail, liquidityUsd: null }, poolQuote(), 100).confidence).toBe("thin");
+  });
+  it("flags a payment too large for that day's trading as thin", () => {
+    expect(classify(tail, poolQuote(), 5_001).confidence).toBe("thin");
+    expect(classify(tail, poolQuote({ dayVolumeUsd: null }), 10).confidence).toBe("thin");
+  });
+  it("marks missing prices or unknown tokens as unpriced", () => {
+    expect(classify(tail, null, null).confidence).toBe("unpriced");
+    expect(classify(undefined, poolQuote(), 10).confidence).toBe("unpriced");
+  });
+});
+
+describe("formatAmount", () => {
+  it("applies decimals without floating point", () => {
+    expect(formatAmount("1200000", 6)).toBe("1.2");
+    expect(formatAmount("123456789012345678901", 9)).toBe("123456789012.345678901");
+    expect(formatAmount("5", 0)).toBe("5");
+    expect(formatAmount("1", 6)).toBe("0.000001");
+  });
+});
+
+const book: PriceBook = {
+  meta: (m) => (m === "C" ? coin : m === "T" ? tail : undefined),
+  quote: (m, day) =>
+    m === "C" ? { unitPrice: 1500, unitPriceUsd: null, dayVolumeUsd: null, source: { kind: "coin", ref: "usd-coin", day, exactDay: true } } : m === "T" ? poolQuote({ source: { kind: "pool", ref: "PoolT", day, exactDay: true } }) : null,
+};
+const at = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+const p = (sig: string, iso: string, mint: string, raw: string, kind: Payment["kind"] = "received", sender = "ClientA"): Payment => ({ signature: sig, blockTime: at(iso), mint, rawAmount: raw, decimals: 6, sender, kind });
+
+const payments: Payment[] = [
+  p("s1", "2026-09-05T10:00:00Z", "C", "1000000000"), // 1,000 USDC -> 1,500,000
+  p("s2", "2026-10-05T10:00:00Z", "C", "1000000000"),
+  p("s3", "2026-10-20T10:00:00Z", "T", "10000000000", "received", "DaoB"), // 10,000 TAIL, $1,000 -> solid
+  p("s4", "2026-10-21T10:00:00Z", "T", "900000000000", "received", "DaoB"), // $90,000 vs $50k volume -> thin
+  p("s5", "2026-10-22T10:00:00Z", "X", "5000000"), // unknown -> unpriced
+  p("s6", "2026-10-23T10:00:00Z", "C", "7000000000", "self"), // swap proceeds -> ignored
+  p("s7", "2026-08-31T23:59:59Z", "C", "1000000000"), // before the period
+];
+const input = { wallet: "W", currency: "ngn", period: { from: "2026-09-01", to: "2026-11-30" }, payments, book };
+
+describe("buildStatement", () => {
+  it("counts only solid payments from other people inside the period", async () => {
+    const s = await buildStatement(input);
+    expect(s.lines.map((l) => l.signature)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
+    expect(s.totals).toEqual({ verifiedMinor: 150_000_000 + 150_000_000 + 150_000_000, thinMinor: 13_500_000_000, unpricedCount: 1 });
+    expect(s.currency).toBe("NGN");
+  });
+
+  it("summarises stability by month, including months with nothing", async () => {
+    const s = await buildStatement(input);
+    expect(s.months).toEqual([
+      { month: "2026-09", verifiedMinor: 150_000_000, payments: 1 },
+      { month: "2026-10", verifiedMinor: 300_000_000, payments: 2 },
+      { month: "2026-11", verifiedMinor: 0, payments: 0 },
+    ]);
+    expect(s.stability).toEqual({ monthsInPeriod: 3, monthsWithIncome: 2, averageMonthMinor: 150_000_000, lowestMonthMinor: 0, repeatPayers: [{ sender: "ClientA", months: 2 }] });
+  });
+
+  it("lets the owner leave a payment out, and the total follows", async () => {
+    const s = await buildStatement({ ...input, excluded: ["s2:C"] });
+    expect(s.lines.find((l) => l.id === "s2:C")!.included).toBe(false);
+    expect(s.totals.verifiedMinor).toBe(300_000_000);
+  });
+
+  it("gives the same fingerprint for the same data and a different one after any edit", async () => {
+    const a = await buildStatement(input);
+    const b = await buildStatement({ ...input, payments: [...payments].reverse() });
+    expect(a.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(b.fingerprint).toBe(a.fingerprint);
+
+    const { fingerprint: _f, ...body } = a;
+    expect(await fingerprintOf(body)).toBe(a.fingerprint);
+    const inflated = { ...body, totals: { ...body.totals, verifiedMinor: body.totals.verifiedMinor + 1 } };
+    expect(await fingerprintOf(inflated)).not.toBe(a.fingerprint);
+    const edited = { ...body, lines: body.lines.map((l, i) => (i === 0 ? { ...l, amount: "9999" } : l)) };
+    expect(await fingerprintOf(edited)).not.toBe(a.fingerprint);
+    expect((await buildStatement({ ...input, excluded: ["s1:C"] })).fingerprint).not.toBe(a.fingerprint);
+  });
+});
+
+describe("sample statement", () => {
+  it("is clearly marked as sample and exercises every confidence level", async () => {
+    const s = await sampleStatement();
+    expect(s.sample).toBe(true);
+    expect(s.warnings[0]).toContain("invented");
+    expect(new Set(s.lines.map((l) => l.confidence))).toEqual(new Set(["solid", "thin", "unpriced"]));
+    expect(s.stability.monthsWithIncome).toBe(6);
+  });
+});
+
+describe("canonicalJson", () => {
+  it("ignores key order and drops undefined", () => {
+    expect(canonicalJson({ b: 1, a: [{ d: 2, c: 1 }], z: undefined })).toBe('{"a":[{"c":1,"d":2}],"b":1}');
+  });
+});

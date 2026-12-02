@@ -1,0 +1,115 @@
+/** Wrapped SOL mint; also used here as the identifier for native SOL. */
+export const SOL_MINT = "So11111111111111111111111111111111111111112";
+
+/** One balance increase for the wallet inside one confirmed transaction. */
+export interface Payment {
+  signature: string;
+  /** Unix seconds, from the block. */
+  blockTime: number;
+  mint: string;
+  /** Raw integer amount as a string (no decimals applied). */
+  rawAmount: string;
+  decimals: number;
+  /** Account whose balance of the same asset fell the most, if any. */
+  sender: string | null;
+  /**
+   * "received": the wallet did not sign the transaction, so someone else sent it.
+   * "self": the wallet signed it (swap, claim, own transfer). Not income by default.
+   */
+  kind: "received" | "self";
+}
+
+export type Confidence = "solid" | "thin" | "unpriced";
+
+export interface TokenMeta {
+  mint: string;
+  symbol: string;
+  name: string;
+  /** CoinGecko coin id when the token is a listed coin, else null (long tail). */
+  coinId: string | null;
+  /** Most liquid pool address on Solana, when one exists. */
+  topPool: string | null;
+  /** Current USD liquidity of this token across its pools, when known. */
+  liquidityUsd: number | null;
+}
+
+export interface PriceQuote {
+  /** Price of one whole token in the statement currency. */
+  unitPrice: number;
+  /** Price of one whole token in USD, when the source is a DEX pool. */
+  unitPriceUsd: number | null;
+  /** USD traded in the source pool that day, when the source is a DEX pool. */
+  dayVolumeUsd: number | null;
+  source: {
+    kind: "coin" | "pool";
+    /** CoinGecko coin id, or pool address. */
+    ref: string;
+    /** UTC day (YYYY-MM-DD) the price belongs to. */
+    day: string;
+    /** False when the receipt day had no data and an earlier day was used. */
+    exactDay: boolean;
+  };
+}
+
+/** Everything the statement builder needs to know about prices. */
+export interface PriceBook {
+  meta(mint: string): TokenMeta | undefined;
+  quote(mint: string, day: string): PriceQuote | null;
+}
+
+export interface StatementLine {
+  /** `${signature}:${mint}` */
+  id: string;
+  signature: string;
+  /** ISO timestamp of receipt. */
+  receivedAt: string;
+  mint: string;
+  symbol: string;
+  /** Decimal token amount as a string. */
+  amount: string;
+  sender: string | null;
+  unitPrice: number | null;
+  /** Value in minor units of the statement currency (cents, kobo). */
+  valueMinor: number | null;
+  confidence: Confidence;
+  /** Plain-language reason for the confidence tag. */
+  note: string;
+  source: PriceQuote["source"] | null;
+  /** False when the user chose to leave this payment out. */
+  included: boolean;
+}
+
+export interface MonthTotal {
+  /** YYYY-MM */
+  month: string;
+  verifiedMinor: number;
+  payments: number;
+}
+
+export interface Statement {
+  version: 1;
+  sample: boolean;
+  wallet: string;
+  currency: string;
+  /** Inclusive UTC days. */
+  period: { from: string; to: string };
+  lines: StatementLine[];
+  totals: {
+    /** Sum of included lines with solid prices. This is the headline number. */
+    verifiedMinor: number;
+    /** Sum of included lines priced from thin markets. Shown, never added in. */
+    thinMinor: number;
+    unpricedCount: number;
+  };
+  months: MonthTotal[];
+  stability: {
+    monthsInPeriod: number;
+    monthsWithIncome: number;
+    averageMonthMinor: number;
+    lowestMonthMinor: number;
+    repeatPayers: { sender: string; months: number }[];
+  };
+  warnings: string[];
+  /** SHA-256 of the canonical statement body, hex. */
+  fingerprint: string;
+}

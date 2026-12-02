@@ -1,0 +1,102 @@
+# Project Context
+
+Keep this file concise and evidence-based. Update current state in place, append decision-log entries, and never store secrets.
+
+## Project Identity
+
+- **Project name:** Prosodos
+- **Repository:** github.com/0xNexuz/prosodos
+- **Project description:** Verifiable income statements for people paid onchain. Reads payments a Solana wallet received, values each at the receipt-day price in the owner's currency with CoinGecko data, and lets a third party verify the result.
+- **Current workflow stage:** DEVELOPMENT
+- **Overall status:** Milestone 1 IMPLEMENTED; live integrations UNVERIFIED
+- **Last updated date:** 2026-12-02
+
+## Git State
+
+- **Branch:** main
+- **Last verified milestone:** M1 engine (unit tests, typecheck, build, local sample run)
+
+## Hackathon Context
+
+- **Competition:** Long Tail: a CoinGecko API Hackathon on Solana
+- **Organizer:** CoinGecko API and Superteam (Superteam Earn)
+- **Track entered:** Consumer Apps with CoinGecko Data
+- **Prizes (this track):** 1st $3,000 USDC, 2nd $2,000, 3rd $1,250, each plus a Lite API plan; 4th and 5th Analyst plan only
+- **Deadline:** 15 Dec 2026, 23:59 UTC (00:59 on 16 Dec, Lagos). Results 22 Dec.
+- **Judging (from the listing):** usefulness for a specific user; CoinGecko data drives the product and is used well; works end to end and a judge can run it from the README; meaningful Solana integration; clear UX and a clear 3-minute story. Track lens: could someone new to crypto use it without help?
+- **Rules known:** working product that uses Solana; credit CoinGecko data; a re-skinned Builder Kit recipe is not eligible.
+- **UNKNOWN:** exact submission form fields (video length limit, repo rules, whether all code must date from 1 Dec). Other entrants' READMEs suggest a video of 3 minutes or less and code from 1 Dec onward. Check the submit form.
+- **Official source:** https://superteam.fun/earn/hackathon/long-tail
+
+## Strategic Decisions
+
+- **Selected idea:** Proof of income for a third party (landlord, bank, embassy), not a tax tool.
+- **Why:** real, urgent user need; CoinGecko history in local currency is load-bearing; the verifier needs no crypto knowledge, which matches the track lens.
+- **Rejected alternatives (already exist):** real sell-out value of a wallet (ExitScore, wallet-forensics); dead-token graveyard (SolGraveyard, Necropolis, Graveyard Protocol); tokenized-stock version comparison (chaconne.xyz, tokenizedxonchain).
+- **Closest neighbour:** Quitus (sealed crypto tax reports). Keep clear distance: no gains, losses or filing. "Crypto tax tool" is also one of the track's own starter ideas.
+- **Target users:** freelancers, bounty winners and DAO contributors paid on Solana, especially outside the US/EU.
+
+## Architecture Decisions
+
+- **Stack:** Next.js 15 (App Router), TypeScript strict, Vitest. No database in M1.
+- **Core flow:** `collectIncoming` (Solana RPC) -> `buildPriceBook` (CoinGecko) -> `buildStatement` (pure) -> fingerprint (SHA-256 of canonical JSON).
+- **Income rule:** a balance increase counts only when the wallet did not sign the transaction.
+- **Pricing:** listed coin -> `/coins/{id}/market_chart/range` daily in fiat. Long tail -> top pool `/onchain/.../ohlcv/day` in USD, converted with a daily rate derived from bitcoin in both currencies. Fallback up to 3 earlier days, flagged.
+- **Confidence rules:** thin if liquidity < $25,000 or payment > 10% of that day's pool volume; only solid lines enter the verified total.
+- **Security assumptions:** read-only; no private keys ever; CoinGecko key server-side only; upstream errors are not echoed to clients.
+- **Constraints:** closed token accounts are invisible; 400-transaction cap per request; daily (UTC) prices.
+
+## Development Progress
+
+- **Approved scope:** core use case plus items 1-6 below; 7-8 stretch.
+  1. Wallet ownership proof (signed message)
+  2. Verify page that re-checks payments on chain
+  3. Price evidence and confidence tag per line
+  4. Stability summary
+  5. Owner chooses period and which payments to include
+  6. Local currency first
+  7. (stretch) Anchor program for attestations with revoke
+  8. (stretch) Built-in tamper test on the verify page
+- **Completed (M1, IMPLEMENTED):** engine for items 3, 4, 5 (exclusions via API), 6; sample statement; plain first screen; API route with input validation.
+- **Pending:** live-run check (M1b); designed UI and line selection (M2); ownership proof + onchain anchor + verify page (M3); PDF with QR (M4); demo video and submission (M5).
+- **Known blockers:** none. The build environment cannot reach CoinGecko or Solana, so live checks must run on the owner's machine or a deployment.
+
+## Verification
+
+### Tests Actually Executed
+
+| Date | Command or check | Environment | Result | Evidence or notes |
+|---|---|---|---|---|
+| 2026-12-02 | `npx vitest run` | Cloud workspace, Node 22 | 25/25 passed | incoming, pricing (mocked HTTP), statement, fingerprint |
+| 2026-12-02 | Planted bug (removed the "received only" filter) then `vitest run` | Same | 3 tests failed as expected | Confirms the suite can fail; change reverted |
+| 2026-12-02 | `npx tsc --noEmit` | Same | No errors | |
+| 2026-12-02 | `npx next build` | Same | Build succeeded | |
+| 2026-12-02 | `next start` + curl: sample, invalid wallet, missing key, over-long period, home page | Same | 200 sample; 400; 503; 400; 200 | Sample total 14,119,500 NGN matches hand calculation |
+
+### Integration and Evidence Status
+
+- **Real integrations:** none verified yet.
+- **UNVERIFIED:** Solana mainnet reads; CoinGecko live responses (code follows the documented shapes for tokens/multi, market_chart/range and pool ohlcv); NGN availability in historical data on the Analyst plan.
+- **Simulated:** the sample statement uses invented payments and prices, labelled as such in data and UI.
+
+## Decision Log
+
+### 2026-12-02 — Enter Consumer Apps with Prosodos
+
+- **Decision:** Build Prosodos for the Consumer Apps track.
+- **Reason:** specific user and need, load-bearing CoinGecko data, strong fit with the "new to crypto" lens.
+- **Alternatives considered:** three ideas rejected as already built (see above).
+- **Status:** APPROVED by Eleazar
+
+### 2026-12-02 — Income = balance increases the wallet did not sign
+
+- **Decision:** Use recorded pre/post balances and the signer flag instead of parsing transfer instructions.
+- **Reason:** works for any program (streams, multisigs, Token-2022) and cleanly excludes swaps.
+- **Impact:** payments the owner triggered themselves (for example claiming a stream) are excluded by default; consider an opt-in later.
+- **Status:** APPROVED (within build authorization)
+
+## Next Action
+
+- **Next recommended action:** owner runs the app locally with the CoinGecko key and a real wallet to verify the live path (M1b), then M2.
+- **Next authorized action:** continue milestones M2-M5 inside the approved scope.
+- **Approval boundary:** deploying (Vercel), spending SOL for onchain anchoring, recording or submitting the entry.

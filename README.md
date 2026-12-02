@@ -1,0 +1,85 @@
+# Prosodos
+
+**Proof of income for people paid onchain.**
+
+Freelancers, bounty winners and DAO contributors are paid in crypto, then asked by a landlord, bank or embassy to prove what they earn. Prosodos reads the payments a Solana wallet received, values each one at the price on the day it arrived in the owner's own currency, and produces an income statement another person can check.
+
+Built for the Long Tail hackathon (CoinGecko API x Superteam), Consumer Apps track. Everything in this repository was written from 2 December 2026 onward.
+
+> Status: work in progress. See [What works today](#what-works-today) for exactly what is built and what is not.
+
+## Try it in two minutes
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000 and click **See a sample statement**. No API key or wallet is needed. The sample uses invented payments and prices and is labelled as such.
+
+To read a real wallet:
+
+```bash
+cp .env.example .env.local   # then add your CoinGecko key and, ideally, a Solana RPC URL
+npm run dev
+```
+
+Never commit a real key. `.env*` files are git-ignored; only `.env.example` is tracked.
+
+## How it decides what counts
+
+1. **Only money someone else sent.** A balance increase counts only when the wallet did not sign the transaction. Swaps, claims and the owner's own transfers are left out.
+2. **Priced on the day it arrived.** Listed coins use CoinGecko's daily history directly in the chosen currency. Long-tail tokens use the daily candle of their most active Solana pool, converted at that day's rate.
+3. **Honest about weak prices.** Every payment gets a tag, and only *Counted* payments are added to the headline total.
+
+| Tag | Meaning |
+|---|---|
+| Counted | Listed on CoinGecko, or traded in a market deep enough to have absorbed the payment that day |
+| Not counted: thin market | Token liquidity under $25,000, or the payment was more than 10% of that day's trading |
+| Not counted: no price | No dependable price for that token on or shortly before that day |
+
+The thresholds live in `RULES` in `src/lib/statement.ts`.
+
+## How CoinGecko API is used
+
+The product cannot produce a statement without it.
+
+| Endpoint | Used for |
+|---|---|
+| `/onchain/networks/solana/tokens/multi/{addresses}` | Identify each token received, whether it is a listed coin, its top pool and liquidity |
+| `/coins/{id}/market_chart/range` | Daily price of listed coins in the statement currency (NGN, PHP, EUR and others) |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/day` | Daily price and volume for long-tail tokens with no coin listing |
+
+## How Solana is used
+
+- Payment history is read straight from mainnet: the wallet and every token account it owns, under both the Token and Token-2022 programs.
+- Amounts come from the pre and post balances recorded for each transaction, so the result does not depend on which program moved the funds.
+- Planned: the owner signs a message to prove the wallet is theirs, and the statement fingerprint is anchored onchain so a third party can verify it.
+
+## What works today
+
+| Part | Status |
+|---|---|
+| Statement engine (payments in, statement out) | Implemented, unit tested |
+| Sample statement, end to end in the app | Implemented, run locally |
+| Reading a real wallet from Solana mainnet | Implemented, **not yet run against the live network** |
+| Pricing from the live CoinGecko API | Implemented against the documented response shapes, **not yet run with a real key** |
+| Wallet ownership proof, onchain anchor, verify page, PDF | Not built yet |
+
+## Known limits
+
+- Token accounts that were closed later are no longer listed by the network, so payments into them are not found.
+- Very active wallets are capped at the 400 most recent transactions in the period; the statement says so when this happens.
+- Prices are daily reference prices in UTC, not the exact minute of receipt.
+- Prosodos cannot know that a payment was for work. The owner chooses which payments to include, and a statement is evidence of receipts, not a tax or legal document.
+
+## Tests
+
+```bash
+npm test          # 25 unit tests
+npm run typecheck
+```
+
+## Credits
+
+Price and market data by [CoinGecko](https://www.coingecko.com/en/api).

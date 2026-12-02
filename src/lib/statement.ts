@@ -1,0 +1,177 @@
+import { canonicalJson, sha256Hex } from "./fingerprint";
+import { dayKey } from "./pricing";
+import type { Confidence, MonthTotal, Payment, PriceBook, PriceQuote, Statement, StatementLine, TokenMeta } from "./types";
+
+/**
+ * Published thresholds. A long-tail payment counts towards the verified total
+ * only if the market could plausibly have absorbed it.
+ */
+export const RULES = {
+  /** Below this current liquidity (USD) a long-tail token is "thin". */
+  minLiquidityUsd: 25_000,
+  /** A payment worth more than this share of the pool's volume that day is "thin". */
+  maxShareOfDayVolume: 0.1,
+} as const;
+
+export function formatAmount(raw: string, decimals: number): string {
+  const n = BigInt(raw);
+  if (decimals === 0) return n.toString();
+  const base = 10n ** BigInt(decimals);
+  const frac = (n % base).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return frac ? `${n / base}.${frac}` : (n / base).toString();
+}
+
+export function classify(meta: TokenMeta | undefined, quote: PriceQuote | null, valueUsd: number | null): { confidence: Confidence; note: string } {
+  if (!meta || !quote) return { confidence: "unpriced", note: "No reliable market price was found for this token on that day." };
+  const dated = quote.source.exactDay ? "" : ` Priced from ${quote.source.day}, the closest earlier day with data.`;
+  if (quote.source.kind === "coin") return { confidence: "solid", note: `Listed on CoinGecko; daily reference price.${dated}` };
+  if (meta.liquidityUsd == null || meta.liquidityUsd < RULES.minLiquidityUsd) {
+    return { confidence: "thin", note: `Very little money is available to trade this token, so its price is not dependable.${dated}` };
+  }
+  if (valueUsd != null && (quote.dayVolumeUsd == null || valueUsd > quote.dayVolumeUsd * RULES.maxShareOfDayVolume)) {
+    return { confidence: "thin", note: `This payment was large compared with what traded that day, so it could not have been sold near this price.${dated}` };
+  }
+  return { confidence: "solid", note: `Priced from its most active Solana market that day.${dated}` };
+}
+
+function monthsBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  let y = Number(from.slice(0, 4));
+  let m = Number(from.slice(5, 7));
+  const endY = Number(to.slice(0, 4));
+  const endM = Number(to.slice(5, 7));
+  while (y < endY || (y === endY && m <= endM)) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+    if (++m > 12) {
+      m = 1;
+      y++;
+    }
+  }
+  return out;
+}
+
+export interface BuildInput {
+  wallet: string;
+  currency: string;
+  /** Inclusive UTC days, YYYY-MM-DD. */
+  period: { from: string; to: string };
+  payments: Payment[];
+  book: PriceBook;
+  /** Line ids the user chose to leave out. */
+  excluded?: string[];
+  warnings?: string[];
+  sample?: boolean;
+}
+
+/** The part of a statement that the fingerprint covers. */
+export function statementBody(s: Omit<Statement, "fingerprint">) {
+  return {
+    version: s.version,
+    sample: s.sample,
+    wallet: s.wallet,
+    currency: s.currency,
+    period: s.period,
+    totals: s.totals,
+    lines: s.lines.map((l) => ({
+      id: l.id,
+      receivedAt: l.receivedAt,
+      mint: l.mint,
+      amount: l.amount,
+      sender: l.sender,
+      unitPrice: l.unitPrice,
+      valueMinor: l.valueMinor,
+      confidence: l.confidence,
+      source: l.source,
+      included: l.included,
+    })),
+  };
+}
+
+export async function fingerprintOf(s: Omit<Statement, "fingerprint">): Promise<string> {
+  return sha256Hex(canonicalJson(statementBody(s)));
+}
+
+/** Pure apart from hashing: turn payments and prices into a statement. */
+export async function buildStatement(input: BuildInput): Promise<Statement> {
+  const excluded = new Set(input.excluded ?? []);
+  const lines: StatementLine[] = [];
+
+  for (const p of input.payments) {
+    // Only money someone else sent. Swaps and the owner's own moves are not income.
+    if (p.kind !== "received") continue;
+    const day = dayKey(p.blockTime);
+    if (day < input.period.from || day > input.period.to) continue;
+
+    const meta = input.book.meta(p.mint);
+    const quote = input.book.quote(p.mint, day);
+    const amount = formatAmount(p.rawAmount, p.decimals);
+    const amountNum = Number(amount);
+    const value = quote ? amountNum * quote.unitPrice : null;
+    const valueUsd = quote?.unitPriceUsd != null ? amountNum * quote.unitPriceUsd : null;
+    const { confidence, note } = classify(meta, quote, valueUsd);
+    const id = `${p.signature}:${p.mint}`;
+
+    lines.push({
+      id,
+      signature: p.signature,
+      receivedAt: new Date(p.blockTime * 1000).toISOString(),
+      mint: p.mint,
+      symbol: meta?.symbol ?? "Unknown token",
+      amount,
+      sender: p.sender,
+      unitPrice: quote?.unitPrice ?? null,
+      valueMinor: value == null ? null : Math.round(value * 100),
+      confidence,
+      note,
+      source: quote?.source ?? null,
+      included: !excluded.has(id),
+    });
+  }
+
+  lines.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id));
+
+  const counted = lines.filter((l) => l.included && l.confidence === "solid" && l.valueMinor != null);
+  const verifiedMinor = counted.reduce((sum, l) => sum + (l.valueMinor ?? 0), 0);
+  const thinMinor = lines.filter((l) => l.included && l.confidence === "thin").reduce((sum, l) => sum + (l.valueMinor ?? 0), 0);
+  const unpricedCount = lines.filter((l) => l.included && l.confidence === "unpriced").length;
+
+  const monthKeys = monthsBetween(input.period.from, input.period.to);
+  const byMonth = new Map<string, MonthTotal>(monthKeys.map((m) => [m, { month: m, verifiedMinor: 0, payments: 0 }]));
+  const payerMonths = new Map<string, Set<string>>();
+  for (const l of counted) {
+    const month = l.receivedAt.slice(0, 7);
+    const mt = byMonth.get(month);
+    if (!mt) continue;
+    mt.verifiedMinor += l.valueMinor ?? 0;
+    mt.payments += 1;
+    if (l.sender) {
+      if (!payerMonths.has(l.sender)) payerMonths.set(l.sender, new Set());
+      payerMonths.get(l.sender)!.add(month);
+    }
+  }
+  const months = [...byMonth.values()];
+  const monthsWithIncome = months.filter((m) => m.verifiedMinor > 0).length;
+
+  const draft: Omit<Statement, "fingerprint"> = {
+    version: 1,
+    sample: input.sample ?? false,
+    wallet: input.wallet,
+    currency: input.currency.toUpperCase(),
+    period: input.period,
+    lines,
+    totals: { verifiedMinor, thinMinor, unpricedCount },
+    months,
+    stability: {
+      monthsInPeriod: months.length,
+      monthsWithIncome,
+      averageMonthMinor: months.length ? Math.round(verifiedMinor / months.length) : 0,
+      lowestMonthMinor: months.length ? Math.min(...months.map((m) => m.verifiedMinor)) : 0,
+      repeatPayers: [...payerMonths.entries()]
+        .filter(([, set]) => set.size >= 2)
+        .map(([sender, set]) => ({ sender, months: set.size }))
+        .sort((a, b) => b.months - a.months || a.sender.localeCompare(b.sender)),
+    },
+    warnings: input.warnings ?? [],
+  };
+  return { ...draft, fingerprint: await fingerprintOf(draft) };
+}
