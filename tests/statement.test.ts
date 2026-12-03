@@ -112,3 +112,17 @@ describe("canonicalJson", () => {
     expect(canonicalJson({ b: 1, a: [{ d: 2, c: 1 }], z: undefined })).toBe('{"a":[{"c":1,"d":2}],"b":1}');
   });
 });
+
+describe("withExclusions", () => {
+  it("matches a full rebuild exactly, so the browser can re-total without the network", async () => {
+    const { withExclusions } = await import("@/lib/statement");
+    const full = await buildStatement(input);
+    for (const ids of [[], ["s2:C"], ["s1:C", "s3:T", "s5:X"], ["not-a-line"]]) {
+      expect(await withExclusions(full, ids)).toEqual(await buildStatement({ ...input, excluded: ids }));
+    }
+    // Ticking a payment back in restores the original fingerprint.
+    const off = await withExclusions(full, ["s2:C"]);
+    expect(off.fingerprint).not.toBe(full.fingerprint);
+    expect((await withExclusions(off, [])).fingerprint).toBe(full.fingerprint);
+  });
+});

@@ -1,121 +1,149 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { StatementView } from "@/components/StatementView";
+import { lastMonths } from "@/lib/format";
+import { withExclusions } from "@/lib/statement";
 import type { Statement } from "@/lib/types";
 
-// Milestone 1 screen: functional and plain. The designed interface, PDF and
-// verify page arrive in the next milestones.
-
-const money = (minor: number | null, currency: string) =>
-  minor == null ? "No price" : new Intl.NumberFormat("en", { style: "currency", currency, maximumFractionDigits: 0 }).format(minor / 100);
-
-const TAG: Record<string, { label: string; color: string }> = {
-  solid: { label: "Counted", color: "#1f7a4d" },
-  thin: { label: "Not counted: thin market", color: "#a05a00" },
-  unpriced: { label: "Not counted: no price", color: "#8a2c2c" },
-};
+const CURRENCIES: [string, string][] = [
+  ["NGN", "Nigerian naira (NGN)"],
+  ["USD", "US dollar (USD)"],
+  ["EUR", "Euro (EUR)"],
+  ["GBP", "British pound (GBP)"],
+  ["PHP", "Philippine peso (PHP)"],
+  ["MYR", "Malaysian ringgit (MYR)"],
+  ["CAD", "Canadian dollar (CAD)"],
+  ["AUD", "Australian dollar (AUD)"],
+];
 
 export default function Home() {
   const [wallet, setWallet] = useState("");
   const [currency, setCurrency] = useState("NGN");
-  const [statement, setStatement] = useState<Statement | null>(null);
+  const [months, setMonths] = useState(6);
+  const [base, setBase] = useState<Statement | null>(null);
+  const [shown, setShown] = useState<Statement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const excluded = useRef(new Set<string>());
+  const resultRef = useRef<HTMLDivElement>(null);
 
   async function load(query: string) {
     setBusy(true);
     setError(null);
+    setBase(null);
+    setShown(null);
+    excluded.current = new Set();
     try {
       const res = await fetch(`/api/statement?${query}`);
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Something went wrong.");
-      setStatement(body as Statement);
+      if (!res.ok) throw new Error(body.error ?? "Something went wrong. Please try again.");
+      setBase(body as Statement);
+      setShown(body as Statement);
+      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (e) {
-      setStatement(null);
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     } finally {
       setBusy(false);
     }
   }
 
+  async function toggle(id: string) {
+    if (!base) return;
+    if (excluded.current.has(id)) excluded.current.delete(id);
+    else excluded.current.add(id);
+    setShown(await withExclusions(base, excluded.current));
+  }
+
   return (
-    <main style={{ maxWidth: 860, margin: "0 auto", padding: "48px 20px 80px" }}>
-      <h1 style={{ fontSize: 34, margin: 0 }}>Prosodos</h1>
-      <p style={{ fontSize: 18, maxWidth: 620, lineHeight: 1.5 }}>
-        Paid in crypto? Get an income statement in your own currency that a landlord, bank or embassy can check for themselves.
-      </p>
+    <main className="wrap">
+      <div className="brand">
+        <span className="brand-mark" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M2 11V3h5.2a2.8 2.8 0 0 1 0 5.6H2" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        Prosodos
+      </div>
+
+      <section className="hero">
+        <h1>Paid in crypto? Prove what you earn.</h1>
+        <p>Get an income statement in your own currency that a landlord, bank or embassy can check for themselves. Nothing to install, and we never ask for access to your money.</p>
+      </section>
 
       <form
+        className="ask"
         onSubmit={(e) => {
           e.preventDefault();
-          void load(`wallet=${encodeURIComponent(wallet.trim())}&currency=${currency}`);
+          const p = lastMonths(months);
+          void load(`wallet=${encodeURIComponent(wallet.trim())}&currency=${currency}&from=${p.from}&to=${p.to}`);
         }}
-        style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 24 }}
       >
-        <label style={{ flex: "1 1 320px" }}>
-          <span style={{ display: "block", fontSize: 13, marginBottom: 4 }}>Your Solana wallet address</span>
-          <input value={wallet} onChange={(e) => setWallet(e.target.value)} placeholder="Paste address" required style={{ width: "100%", padding: 12, fontSize: 15, boxSizing: "border-box", border: "1px solid #c9c6bd", borderRadius: 8 }} />
-        </label>
-        <label>
-          <span style={{ display: "block", fontSize: 13, marginBottom: 4 }}>Currency</span>
-          <select value={currency} onChange={(e) => setCurrency(e.target.value)} style={{ padding: 12, fontSize: 15, border: "1px solid #c9c6bd", borderRadius: 8 }}>
-            {["NGN", "USD", "EUR", "GBP", "PHP", "MYR", "CAD", "AUD"].map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <button disabled={busy} style={{ alignSelf: "end", padding: "12px 18px", fontSize: 15, background: "#16181d", color: "#fff", border: 0, borderRadius: 8, cursor: "pointer" }}>
-          {busy ? "Reading payments…" : "Create statement"}
+        <div className="field">
+          <label htmlFor="wallet">Your Solana wallet address</label>
+          <input id="wallet" value={wallet} onChange={(e) => setWallet(e.target.value)} placeholder="Paste the address you get paid to" autoComplete="off" spellCheck={false} required />
+        </div>
+        <div className="row">
+          <div className="field">
+            <label htmlFor="currency">Show amounts in</label>
+            <select id="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              {CURRENCIES.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="period">Period</label>
+            <select id="period" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+              <option value={3}>Last 3 months</option>
+              <option value={6}>Last 6 months</option>
+              <option value={12}>Last 12 months</option>
+            </select>
+          </div>
+          <button className="btn" disabled={busy}>
+            {busy ? "Reading payments…" : "Create statement"}
+          </button>
+        </div>
+        <button type="button" className="link-btn" onClick={() => void load("sample=1")} disabled={busy}>
+          No wallet to hand? See a sample statement
         </button>
       </form>
-      <button onClick={() => void load("sample=1")} disabled={busy} style={{ marginTop: 10, background: "none", border: 0, padding: 0, color: "#2b4c9b", textDecoration: "underline", cursor: "pointer", fontSize: 14 }}>
-        No wallet handy? See a sample statement
-      </button>
 
-      {error && <p role="alert" style={{ marginTop: 24, padding: 14, background: "#fbe9e7", borderRadius: 8 }}>{error}</p>}
-
-      {statement && (
-        <section style={{ marginTop: 32, background: "#fff", borderRadius: 12, padding: 24, border: "1px solid #e3e0d7" }}>
-          {statement.warnings.map((w) => (
-            <p key={w} style={{ margin: "0 0 12px", padding: 10, background: "#fff6dd", borderRadius: 6, fontSize: 14 }}>{w}</p>
-          ))}
-          <p style={{ margin: 0, fontSize: 13, color: "#5c6068" }}>
-            Income received, {statement.period.from} to {statement.period.to}
-          </p>
-          <p style={{ margin: "4px 0 0", fontSize: 40, fontWeight: 700 }}>{money(statement.totals.verifiedMinor, statement.currency)}</p>
-          <p style={{ margin: "8px 0 0", fontSize: 14, color: "#5c6068" }}>
-            Income in {statement.stability.monthsWithIncome} of {statement.stability.monthsInPeriod} months · average month {money(statement.stability.averageMonthMinor, statement.currency)} · lowest month {money(statement.stability.lowestMonthMinor, statement.currency)}
-          </p>
-
-          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 24, fontSize: 14 }}>
-            <thead>
-              <tr style={{ textAlign: "left", borderBottom: "1px solid #e3e0d7" }}>
-                <th style={{ padding: "8px 6px" }}>Date</th>
-                <th style={{ padding: "8px 6px" }}>Received</th>
-                <th style={{ padding: "8px 6px", textAlign: "right" }}>Value that day</th>
-                <th style={{ padding: "8px 6px" }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {statement.lines.map((l) => (
-                <tr key={l.id} style={{ borderBottom: "1px solid #f0eee7" }} title={l.note}>
-                  <td style={{ padding: "8px 6px", whiteSpace: "nowrap" }}>{l.receivedAt.slice(0, 10)}</td>
-                  <td style={{ padding: "8px 6px" }}>{Number(l.amount).toLocaleString("en")} {l.symbol}</td>
-                  <td style={{ padding: "8px 6px", textAlign: "right" }}>{money(l.valueMinor, statement.currency)}</td>
-                  <td style={{ padding: "8px 6px", color: TAG[l.confidence]?.color }}>{TAG[l.confidence]?.label}</td>
-                </tr>
-              ))}
-              {statement.lines.length === 0 && (
-                <tr>
-                  <td colSpan={4} style={{ padding: 16, color: "#5c6068" }}>No payments from other people were found in this period.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-          <p style={{ marginTop: 16, fontSize: 12, color: "#5c6068", wordBreak: "break-all" }}>Statement fingerprint: {statement.fingerprint}</p>
-          <p style={{ margin: 0, fontSize: 12, color: "#5c6068" }}>Price data by CoinGecko. Payments read from Solana.</p>
-        </section>
+      {!shown && !busy && (
+        <ol className="steps">
+          <li>
+            <strong>Paste your address</strong>
+            We read the payments other people sent you. It is public information, so no password or connection is needed.
+          </li>
+          <li>
+            <strong>See what each was worth</strong>
+            Every payment is valued in your currency at the price on the day it arrived.
+          </li>
+          <li>
+            <strong>Keep only your income</strong>
+            Untick anything that was not income. The total updates straight away.
+          </li>
+        </ol>
       )}
+
+      <div ref={resultRef}>
+        {busy && (
+          <div className="working" role="status">
+            Reading your payments and looking up the price for each day. Busy wallets can take up to a minute.
+            <div className="bar-load" />
+          </div>
+        )}
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+        {shown && <StatementView statement={shown} onToggle={(id) => void toggle(id)} />}
+      </div>
+
+      <p className="site-foot">Price data by CoinGecko. Payments read from the Solana network.</p>
     </main>
   );
 }

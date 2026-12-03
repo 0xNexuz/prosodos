@@ -91,7 +91,45 @@ export async function fingerprintOf(s: Omit<Statement, "fingerprint">): Promise<
   return sha256Hex(canonicalJson(statementBody(s)));
 }
 
-/** Pure apart from hashing: turn payments and prices into a statement. */
+/** Totals, months and stability, derived only from the lines and the period. */
+export function summarize(lines: StatementLine[], period: Statement["period"]): Pick<Statement, "totals" | "months" | "stability"> {
+  const counted = lines.filter((l) => l.included && l.confidence === "solid" && l.valueMinor != null);
+  const verifiedMinor = counted.reduce((sum, l) => sum + (l.valueMinor ?? 0), 0);
+  const thinMinor = lines.filter((l) => l.included && l.confidence === "thin").reduce((sum, l) => sum + (l.valueMinor ?? 0), 0);
+  const unpricedCount = lines.filter((l) => l.included && l.confidence === "unpriced").length;
+
+  const byMonth = new Map<string, MonthTotal>(monthsBetween(period.from, period.to).map((m) => [m, { month: m, verifiedMinor: 0, payments: 0 }]));
+  const payerMonths = new Map<string, Set<string>>();
+  for (const l of counted) {
+    const month = l.receivedAt.slice(0, 7);
+    const mt = byMonth.get(month);
+    if (!mt) continue;
+    mt.verifiedMinor += l.valueMinor ?? 0;
+    mt.payments += 1;
+    if (l.sender) {
+      if (!payerMonths.has(l.sender)) payerMonths.set(l.sender, new Set());
+      payerMonths.get(l.sender)!.add(month);
+    }
+  }
+  const months = [...byMonth.values()];
+
+  return {
+    totals: { verifiedMinor, thinMinor, unpricedCount },
+    months,
+    stability: {
+      monthsInPeriod: months.length,
+      monthsWithIncome: months.filter((m) => m.verifiedMinor > 0).length,
+      averageMonthMinor: months.length ? Math.round(verifiedMinor / months.length) : 0,
+      lowestMonthMinor: months.length ? Math.min(...months.map((m) => m.verifiedMinor)) : 0,
+      repeatPayers: [...payerMonths.entries()]
+        .filter(([, set]) => set.size >= 2)
+        .map(([sender, set]) => ({ sender, months: set.size }))
+        .sort((a, b) => b.months - a.months || a.sender.localeCompare(b.sender)),
+    },
+  };
+}
+
+/** Turn payments and prices into a statement. */
 export async function buildStatement(input: BuildInput): Promise<Statement> {
   const excluded = new Set(input.excluded ?? []);
   const lines: StatementLine[] = [];
@@ -130,28 +168,6 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
 
   lines.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id));
 
-  const counted = lines.filter((l) => l.included && l.confidence === "solid" && l.valueMinor != null);
-  const verifiedMinor = counted.reduce((sum, l) => sum + (l.valueMinor ?? 0), 0);
-  const thinMinor = lines.filter((l) => l.included && l.confidence === "thin").reduce((sum, l) => sum + (l.valueMinor ?? 0), 0);
-  const unpricedCount = lines.filter((l) => l.included && l.confidence === "unpriced").length;
-
-  const monthKeys = monthsBetween(input.period.from, input.period.to);
-  const byMonth = new Map<string, MonthTotal>(monthKeys.map((m) => [m, { month: m, verifiedMinor: 0, payments: 0 }]));
-  const payerMonths = new Map<string, Set<string>>();
-  for (const l of counted) {
-    const month = l.receivedAt.slice(0, 7);
-    const mt = byMonth.get(month);
-    if (!mt) continue;
-    mt.verifiedMinor += l.valueMinor ?? 0;
-    mt.payments += 1;
-    if (l.sender) {
-      if (!payerMonths.has(l.sender)) payerMonths.set(l.sender, new Set());
-      payerMonths.get(l.sender)!.add(month);
-    }
-  }
-  const months = [...byMonth.values()];
-  const monthsWithIncome = months.filter((m) => m.verifiedMinor > 0).length;
-
   const draft: Omit<Statement, "fingerprint"> = {
     version: 1,
     sample: input.sample ?? false,
@@ -159,19 +175,21 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
     currency: input.currency.toUpperCase(),
     period: input.period,
     lines,
-    totals: { verifiedMinor, thinMinor, unpricedCount },
-    months,
-    stability: {
-      monthsInPeriod: months.length,
-      monthsWithIncome,
-      averageMonthMinor: months.length ? Math.round(verifiedMinor / months.length) : 0,
-      lowestMonthMinor: months.length ? Math.min(...months.map((m) => m.verifiedMinor)) : 0,
-      repeatPayers: [...payerMonths.entries()]
-        .filter(([, set]) => set.size >= 2)
-        .map(([sender, set]) => ({ sender, months: set.size }))
-        .sort((a, b) => b.months - a.months || a.sender.localeCompare(b.sender)),
-    },
+    ...summarize(lines, input.period),
     warnings: input.warnings ?? [],
   };
+  return { ...draft, fingerprint: await fingerprintOf(draft) };
+}
+
+/**
+ * Re-derive a statement after the owner changes which payments to include.
+ * Needs no network: it gives exactly what `buildStatement` would with the same
+ * exclusions, so it can run in the browser as the owner ticks boxes.
+ */
+export async function withExclusions(statement: Statement, excludedIds: Iterable<string>): Promise<Statement> {
+  const excluded = new Set(excludedIds);
+  const lines = statement.lines.map((l) => ({ ...l, included: !excluded.has(l.id) }));
+  const { fingerprint: _old, ...rest } = statement;
+  const draft: Omit<Statement, "fingerprint"> = { ...rest, lines, ...summarize(lines, statement.period) };
   return { ...draft, fingerprint: await fingerprintOf(draft) };
 }

@@ -61,7 +61,8 @@ The product cannot produce a statement without it.
 | Part | Status |
 |---|---|
 | Statement engine (payments in, statement out) | Implemented, unit tested |
-| Sample statement, end to end in the app | Implemented, run locally |
+| Sample statement, end to end in the app | Implemented, checked in a browser at desktop and phone sizes |
+| Choosing the period and which payments count, with instant re-total | Implemented, unit tested and checked in a browser |
 | Reading a real wallet from Solana mainnet | Implemented, **not yet run against the live network** |
 | Pricing from the live CoinGecko API | Implemented against the documented response shapes, **not yet run with a real key** |
 | Wallet ownership proof, onchain anchor, verify page, PDF | Not built yet |
@@ -76,7 +77,7 @@ The product cannot produce a statement without it.
 ## Tests
 
 ```bash
-npm test          # 25 unit tests
+npm test          # 29 unit tests
 npm run typecheck
 ```
 

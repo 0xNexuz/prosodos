@@ -8,13 +8,13 @@ Keep this file concise and evidence-based. Update current state in place, append
 - **Repository:** github.com/0xNexuz/prosodos
 - **Project description:** Verifiable income statements for people paid onchain. Reads payments a Solana wallet received, values each at the receipt-day price in the owner's currency with CoinGecko data, and lets a third party verify the result.
 - **Current workflow stage:** DEVELOPMENT
-- **Overall status:** Milestone 1 IMPLEMENTED; live integrations UNVERIFIED
-- **Last updated date:** 2026-12-02
+- **Overall status:** Milestones 1-2 IMPLEMENTED; live integrations UNVERIFIED
+- **Last updated date:** 2026-12-03
 
 ## Git State
 
 - **Branch:** main
-- **Last verified milestone:** M1 engine (unit tests, typecheck, build, local sample run)
+- **Last verified milestone:** M2 interface (unit tests, typecheck, build, browser run of the sample flow at 1280px and 375px)
 
 ## Hackathon Context
 
@@ -58,7 +58,8 @@ Keep this file concise and evidence-based. Update current state in place, append
   7. (stretch) Anchor program for attestations with revoke
   8. (stretch) Built-in tamper test on the verify page
 - **Completed (M1, IMPLEMENTED):** engine for items 3, 4, 5 (exclusions via API), 6; sample statement; plain first screen; API route with input validation.
-- **Pending:** live-run check (M1b); designed UI and line selection (M2); ownership proof + onchain anchor + verify page (M3); PDF with QR (M4); demo video and submission (M5).
+- **Completed (M2, IMPLEMENTED):** designed single-column interface (IBM Plex, self-hosted via @fontsource; light "paper" theme); period presets (3/6/12 months); tick/untick payments with instant re-total in the browser via `withExclusions` (no network); per-payment "Why this value?" details; label legend; loading, error and empty states; phone layout.
+- **Pending:** live-run check (M1b, owner has not reported a result yet); ownership proof + onchain anchor + verify page (M3); PDF with QR (M4); demo video and submission (M5).
 - **Known blockers:** none. The build environment cannot reach CoinGecko or Solana, so live checks must run on the owner's machine or a deployment.
 
 ## Verification
@@ -72,6 +73,10 @@ Keep this file concise and evidence-based. Update current state in place, append
 | 2026-12-02 | `npx tsc --noEmit` | Same | No errors | |
 | 2026-12-02 | `npx next build` | Same | Build succeeded | |
 | 2026-12-02 | `next start` + curl: sample, invalid wallet, missing key, over-long period, home page | Same | 200 sample; 400; 503; 400; 200 | Sample total 14,119,500 NGN matches hand calculation |
+
+| 2026-12-03 | `npx vitest run` | Cloud workspace, Node 22 | 29/29 passed | adds `withExclusions` == full rebuild, format helpers |
+| 2026-12-03 | `npx tsc --noEmit`, `npx next build` | Same | Clean | |
+| 2026-12-03 | Playwright (Chromium) on `next start`: sample flow at 1280x900 and 375x812 | Same | Pass | Total ₦14,119,500 -> ₦12,319,500 after unticking first payment; fingerprint changes and is restored on re-tick; no horizontal overflow; no console errors; invalid address shows the plain error |
 
 ### Integration and Evidence Status
 
@@ -95,8 +100,14 @@ Keep this file concise and evidence-based. Update current state in place, append
 - **Impact:** payments the owner triggered themselves (for example claiming a stream) are excluded by default; consider an opt-in later.
 - **Status:** APPROVED (within build authorization)
 
+### 2026-12-03 — Re-total in the browser, not on the server
+
+- **Decision:** when the owner ticks or unticks a payment, totals, months, stability and the fingerprint are re-derived client-side from the lines already loaded.
+- **Reason:** re-reading a wallet takes many RPC and CoinGecko calls; the summary depends only on the lines. A test proves the result equals a full rebuild.
+- **Status:** APPROVED (within build authorization)
+
 ## Next Action
 
-- **Next recommended action:** owner runs the app locally with the CoinGecko key and a real wallet to verify the live path (M1b), then M2.
-- **Next authorized action:** continue milestones M2-M5 inside the approved scope.
+- **Next recommended action:** owner runs the app locally with the CoinGecko key and a real wallet to verify the live path (M1b); then M3 (ownership proof, onchain anchor, verify page).
+- **Next authorized action:** continue milestones M3-M5 inside the approved scope.
 - **Approval boundary:** deploying (Vercel), spending SOL for onchain anchoring, recording or submitting the entry.
