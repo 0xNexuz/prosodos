@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isSolanaAddress } from "@/lib/base58";
 import { CoinGecko } from "@/lib/coingecko/client";
 import { buildPriceBook } from "@/lib/pricing";
+import { RateLimiter } from "@/lib/ratelimit";
 import { sampleStatement } from "@/lib/sample";
 import { collectIncoming } from "@/lib/solana/incoming";
 import { SolanaRpc } from "@/lib/solana/rpc";
@@ -14,6 +15,9 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_PERIOD_DAYS = 366;
 
 const bad = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
+
+/** Real-wallet lookups cost many upstream calls, so each visitor gets a few per minute. */
+const limiter = new RateLimiter(5, 60_000);
 
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
@@ -38,6 +42,9 @@ export async function GET(req: Request) {
 
   const apiKey = process.env.COINGECKO_API_KEY;
   if (!apiKey) return bad("This server has no CoinGecko key set up yet. Try the sample statement instead.", 503);
+
+  const visitor = (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || "unknown";
+  if (!limiter.allow(visitor)) return bad("That is a lot of statements in a short time. Please wait a minute and try again.", 429);
 
   try {
     const rpc = new SolanaRpc(process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com");

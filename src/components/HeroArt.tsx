@@ -7,7 +7,7 @@
 type P = [number, number];
 type Seg = [P, P, P, P];
 
-const SEG1: Seg = [[410, 176], [410, 300], [300, 330], [290, 470]];
+const SEG1: Seg = [[410, 174], [410, 300], [300, 330], [290, 470]];
 const SEG2: Seg = [[290, 470], [280, 610], [380, 640], [365, 820]];
 const RIBBON = `M ${SEG1[0].join(" ")} C ${SEG1[1].join(" ")}, ${SEG1[2].join(" ")}, ${SEG1[3].join(" ")} S ${SEG2[2].join(" ")}, ${SEG2[3].join(" ")}`;
 
@@ -73,20 +73,29 @@ export function HeroArt() {
   return (
     <div className="hero-art">
       <svg viewBox="130 40 480 760" role="group" aria-label="A machine pours out a long red ribbon. Its four frames are the four steps: paste, price, pick, prove.">
-        <ellipse cx="460" cy="236" rx="160" ry="28" className="art-shadow" />
+        <defs>
+          <linearGradient id="ribbon-shade" gradientUnits="userSpaceOnUse" x1="0" y1="178" x2="0" y2="226">
+            <stop offset="0" stopColor="#161616" stopOpacity="0.5" />
+            <stop offset="1" stopColor="#161616" stopOpacity="0" />
+          </linearGradient>
+        </defs>
 
-        <g className="machine" transform="translate(110 4)" aria-hidden="true">
-          <polygon points="240,120 350,76 460,120 350,164" className="m-top" />
-          <polygon points="240,120 350,164 350,232 240,188" className="m-left" />
-          <polygon points="350,164 460,120 460,188 350,232" className="m-right" />
-          <polygon points="322,100 372,80 410,95 360,115" className="m-screen" />
-          <polygon points="300,124 316,118 328,123 312,129" className="m-key" />
-          <polygon points="324,133 340,127 352,132 336,138" className="m-key" />
-          <polygon points="278,115 294,109 306,114 290,120" className="m-key red" />
-          <circle cx="436" cy="141" r="5" className="m-led" />
-          <text x="418" y="181" className="m-label" transform="rotate(-21.8 418 181)">
-            P-1
+        <ellipse cx="432" cy="212" rx="176" ry="20" className="art-shadow" />
+
+        {/* The machine. Its front faces us, so the ribbon can leave through a slot as wide as itself. */}
+        <g className="machine" aria-hidden="true">
+          <polygon points="280,96 540,96 584,60 324,60" className="m-top" />
+          <polygon points="540,96 584,60 584,166 540,202" className="m-right" />
+          <rect x="280" y="96" width="260" height="106" className="m-left" />
+          <polygon points="352,86 470,86 496,68 378,68" className="m-screen" />
+          <rect x="296" y="112" width="20" height="12" rx="2" className="m-key red" />
+          <rect x="322" y="112" width="20" height="12" rx="2" className="m-key" />
+          <rect x="348" y="112" width="20" height="12" rx="2" className="m-key" />
+          <text x="524" y="123" className="m-label" textAnchor="end">
+            PROSODOS P-1
           </text>
+          <circle cx="386" cy="118" r="4.5" className="m-led" />
+          <rect x="292" y="160" width="236" height="24" rx="8" className="m-slot" />
         </g>
 
         <g className="ribbon">
@@ -94,6 +103,7 @@ export function HeroArt() {
           <path d={RIBBON} className="ribbon-body" pathLength={1} />
           <path d={RIBBON} className="ribbon-holes left" pathLength={1} />
           <path d={RIBBON} className="ribbon-holes right" pathLength={1} />
+          <path d="M410 178 V226" className="ribbon-shade" />
           {FRAMES.map((f, i) => (
             <a key={f.n} href={f.href} className="frame" style={{ animationDelay: `${1 + i * 0.3}s` }} aria-label={`Step ${i + 1}: ${f.word}, ${f.sub}`}>
               <g transform={`translate(${f.x} ${f.y}) rotate(${f.r})`}>
@@ -115,7 +125,9 @@ export function HeroArt() {
           ))}
         </g>
 
-        <polygon points="362,144 458,182 458,191 362,153" className="m-slot" aria-hidden="true" />
+        {/* the upper lip of the slot sits over the ribbon, so the ribbon reads as coming from inside */}
+        <path d="M292 172 V168 a8 8 0 0 1 8 -8 H520 a8 8 0 0 1 8 8 V172 Z" className="m-slot" aria-hidden="true" />
+        <rect x="280" y="150" width="260" height="10" className="m-lip" aria-hidden="true" />
       </svg>
     </div>
   );

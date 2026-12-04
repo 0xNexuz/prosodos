@@ -81,11 +81,13 @@ h2 { font-size: clamp(2rem, 5vw, 3.4rem); max-width: 18ch; }
 .m-key { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; }
 .m-key.red { fill: var(--red); }
 .m-led { fill: var(--green); animation: blink 1.6s ease-in-out infinite; }
-.m-label { font-family: var(--mono); font-size: 10px; letter-spacing: 2px; fill: var(--ink); }
+.m-label { font-family: var(--mono); font-size: 9px; letter-spacing: 1.5px; fill: var(--ink); }
 .m-slot { fill: var(--ink); }
+.m-lip { fill: #cfc8b8; }
+.ribbon-shade { stroke: url(#ribbon-shade); stroke-width: 210; opacity: 0; animation: fade 0.5s ease 0.5s forwards; }
 .machine { animation: hum 0.5s ease-in-out 0.2s 3; }
 
-.ribbon { transform-origin: 410px 176px; animation: sway 9s ease-in-out 2.8s infinite alternate; }
+.ribbon { transform-origin: 410px 174px; animation: sway 9s ease-in-out 2.8s infinite alternate; }
 .ribbon path { fill: none; }
 .ribbon-edge, .ribbon-body, .ribbon-holes.right { stroke-dasharray: 1; stroke-dashoffset: 1; animation: feed 1.8s var(--ease) 0.25s forwards; }
 .ribbon-edge { stroke: var(--ink); stroke-width: 218; }
@@ -336,7 +338,7 @@ h2 { font-size: clamp(2rem, 5vw, 3.4rem); max-width: 18ch; }
 @keyframes feed { to { stroke-dashoffset: 0; } }
 @keyframes sway { from { transform: rotate(-0.8deg); } to { transform: rotate(0.8deg); } }
 @keyframes blink { 50% { opacity: 0.25; } }
-@keyframes hum { 50% { transform: translate(110px, 5.5px); } }
+@keyframes hum { 50% { transform: translateY(1.5px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes bob { from { translate: 0 -4px; } to { translate: 0 5px; } }
 @keyframes wobble { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
@@ -352,7 +354,7 @@ h2 { font-size: clamp(2rem, 5vw, 3.4rem); max-width: 18ch; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .reveal { opacity: 1; transform: none; }
   .ribbon-edge, .ribbon-body, .ribbon-holes.right { stroke-dashoffset: 0; }
-  .ribbon-holes.left, .frame { opacity: 1; }
+  .ribbon-holes.left, .frame, .ribbon-shade { opacity: 1; }
   .coin { display: none; }
   .ticker-track { animation: none; }
 }
