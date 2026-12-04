@@ -145,3 +145,30 @@ Keep this file concise and evidence-based. Update current state in place, append
 - **Next recommended action:** owner changes `SOLANA_RPC_URL` to a mainnet URL and redeploys; presses "Stamp this sample" on the live site (fund the stamping address from the devnet faucet if it says it is out of test funds); then runs one real wallet end to end.
 - **Next authorized action:** fix anything those runs reveal; then README refresh, PDF polish, demo video, submission inside the approved scope.
 - **Approval boundary:** deploying (Vercel), spending SOL for onchain anchoring, recording or submitting the entry.
+
+## 2026-12-04 — first real mainnet runs, audit 3
+
+Status labels: VERIFIED = observed on the live site today; UNVERIFIED = not yet observed.
+
+**VERIFIED on https://prosodos.vercel.app (public donation wallets published by GiveWell and Rainforest Foundation US):**
+
+| Run | Transactions read | Payments | Tokens | Payers | Solana | CoinGecko | Payer checks | Total |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6 months, USD | 48 | 36 | 3 | 24 | 1.0 s | 0.5 s | 0.2 s | 1.8 s |
+| 12 months, NGN | 84 | 56 | 4 | 41 | 1.1 s | 0.6 s | 0.1 s | 1.9 s |
+| 12 months, GBP | 198 | 149 | 10 | 73 | 2.1 s | 0.8 s | 0.1 s | 3.1 s |
+| 24 months, NGN (after fixes) | 396 | 326 | 33 | 113 | 4.2 s | 2.0 s | 0.4 s | 6.7 s |
+
+Timings come from the `Server-Timing` and `X-Prosodos-Work` response headers on `/api/statement`.
+
+**Found in real data and fixed (commit 8a1d2be, 55 tests):**
+- Spam dust and address-poisoning transfers (108 of 326 in the 24-month run) were listed as payments and could appear as "repeat payers". Transfers under 10 US cents are now flagged `dust`, never counted, hidden from the list, and covered by the fingerprint.
+- Fake tokens named with look-alike letters or a right-to-left trick (imitating USDT) kept their misleading name. Unlisted tokens with such names are now shown as "Unlisted token (misleading name)".
+- Payer checks went to the most frequent senders (spammers) and covered 12 wallets. They now go to the 40 biggest payers by value.
+- Period limit raised from 12 to 24 months; transaction cap raised from 400 to 1000 (the 1000 figure is extrapolated from ~11 ms per transaction, not measured).
+
+**Open findings:**
+- M: the share link carries the whole statement. Measured: 7,806 characters for 32 payments, 39,800 for 218. Works in a browser, too long for SMS, QR codes and some chat apps. A short link needs server storage, which reverses the "nothing stored" decision. Owner decision.
+- M: payer checks cover the 40 biggest payers only; longer funding chains and pre-aged wallets are not caught.
+- UNVERIFIED: live devnet stamp, real-wallet signing, and the verify page against a live stamp. Needs a browser wallet (Eleazar).
+- UNVERIFIED: a wallet with more than 400 transactions in the period.

@@ -165,7 +165,7 @@ export async function collectIncoming(
   toTs: number,
   opts: CollectOptions = {},
 ): Promise<CollectResult> {
-  const maxTransactions = opts.maxTransactions ?? 400;
+  const maxTransactions = opts.maxTransactions ?? 1000;
   const concurrency = opts.concurrency ?? 4;
 
   const addresses = new Set<string>([wallet]);
