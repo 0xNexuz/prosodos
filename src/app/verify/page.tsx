@@ -66,7 +66,12 @@ export default function VerifyPage() {
   }
 
   useEffect(() => {
+    const short = new URLSearchParams(window.location.search).get("s");
     const packed = window.location.hash.slice(1);
+    if (short) {
+      openShort(short);
+      return;
+    }
     if (!packed) {
       setBusy(false);
       setEmpty(true);
@@ -76,10 +81,34 @@ export default function VerifyPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** A short link: the statement is fetched by its short name. */
+  function openShort(id: string) {
+    setEmpty(false);
+    setBusy(true);
+    setError(null);
+    fetch(`/api/s/${encodeURIComponent(id)}`)
+      .then(async (res) => {
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error ?? "This link could not be opened.");
+        setShared(body as Shared);
+        return check(body as Shared);
+      })
+      .catch((e) => {
+        setBusy(false);
+        setError(e instanceof Error ? e.message : "This link could not be opened.");
+      });
+  }
+
   /** Someone arrived without a link: let them paste the one they were sent. */
   function onPaste(e: React.FormEvent) {
     e.preventDefault();
     const text = pasted.trim();
+    const short = text.match(/(?:\/s\/|[?&]s=)([1-9A-HJ-NP-Za-km-z]{8,16})\b/)?.[1];
+    if (short) {
+      window.history.replaceState(null, "", `/verify?s=${short}`);
+      openShort(short);
+      return;
+    }
     const packed = text.includes("#") ? text.slice(text.indexOf("#") + 1) : text;
     if (!packed) return;
     window.history.replaceState(null, "", `#${packed}`);
@@ -129,7 +158,7 @@ export default function VerifyPage() {
           <form className="paste-link" onSubmit={onPaste}>
             <label htmlFor="link">Paste the link you were sent</label>
             <div className="share-row">
-              <input id="link" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="https://prosodos.vercel.app/verify#…" autoComplete="off" spellCheck={false} />
+              <input id="link" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="https://prosodos.vercel.app/s/…" autoComplete="off" spellCheck={false} />
               <button type="submit" className="btn" disabled={!pasted.trim()}>
                 Check it
               </button>

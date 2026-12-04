@@ -5,6 +5,7 @@ import { base58Encode } from "@/lib/base58";
 import { explorerTx, networkLabel, ownershipMessage, type StampNetwork } from "@/lib/proof";
 import { pack } from "@/lib/share";
 import type { Statement } from "@/lib/types";
+import { QrCode } from "./QrCode";
 
 /** The few things every Solana browser wallet offers. */
 interface InjectedWallet {
@@ -19,7 +20,7 @@ function findWallet(): InjectedWallet | null {
   return w.phantom?.solana ?? w.solflare ?? backpack ?? w.solana ?? null;
 }
 
-type Done = { link: string; tx: string; network: StampNetwork };
+type Done = { link: string; short: boolean; tx: string; network: StampNetwork };
 
 /** Step 4. Stamp the statement on Solana and get a link anyone can check. */
 export function ProvePanel({ statement }: { statement: Statement }) {
@@ -55,8 +56,12 @@ export function ProvePanel({ statement }: { statement: Statement }) {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "The statement could not be stamped. Please try again.");
       const network = (body.network === "mainnet" ? "mainnet" : "devnet") as StampNetwork;
-      const packed = await pack({ statement: body.statement as Statement, tx: body.tx as string, network, seal: body.seal as string | undefined, ownerSig: body.ownerSig as string | undefined });
-      setDone({ link: `${window.location.origin}/verify#${packed}`, tx: body.tx as string, network });
+      if (typeof body.short === "string" && body.short) setDone({ link: `${window.location.origin}/s/${body.short}`, short: true, tx: body.tx as string, network });
+      else {
+        // Storage was unavailable, so the statement travels inside the link instead.
+        const packed = await pack({ statement: body.statement as Statement, tx: body.tx as string, network, seal: body.seal as string | undefined, ownerSig: body.ownerSig as string | undefined });
+        setDone({ link: `${window.location.origin}/verify#${packed}`, short: false, tx: body.tx as string, network });
+      }
     } catch (e) {
       const m = e instanceof Error ? e.message : "";
       setError(/reject|denied|cancel/i.test(m) ? "You cancelled the request in your wallet. Nothing was stamped." : m || "The statement could not be stamped. Please try again.");
@@ -94,7 +99,11 @@ export function ProvePanel({ statement }: { statement: Statement }) {
           <span className="ink-stamp green" aria-hidden="true">
             Stamped
           </span>
-          <p className="section-help">Send this link to whoever is asking. They need no wallet and no account. Everything they check is inside the link, and nothing about you is stored on our server.</p>
+          <p className="section-help">
+            {done.short
+              ? "Send this link, or save the statement as a PDF: the link and the square are printed on it. Whoever is asking needs no wallet and no account. We keep a copy of this stamped statement so the link works."
+              : "Send this link to whoever is asking. They need no wallet and no account. Everything they check is inside the link."}
+          </p>
           <div className="share-row">
             <input readOnly value={done.link} aria-label="Link to share" onFocus={(e) => e.currentTarget.select()} />
             <button
@@ -113,11 +122,26 @@ export function ProvePanel({ statement }: { statement: Statement }) {
               Open as the checker
             </a>
           </div>
+          <div className="share-actions">
+            <button type="button" className="btn" onClick={() => window.print()}>
+              Save as PDF
+            </button>
+          </div>
+          {done.short && (
+            <div className="check-card">
+              <QrCode value={done.link} label="Scan to check this statement" />
+              <div>
+                <p className="check-card-title">Check this statement</p>
+                <p className="mono check-card-link">{done.link.replace(/^https?:\/\//, "")}</p>
+                <p className="check-card-help">Scan the square or type the address. The check is free and needs no account.</p>
+              </div>
+            </div>
+          )}
           <p className="prove-small">
             <a href={explorerTx(done.tx, done.network)} target="_blank" rel="noreferrer">
               See the stamp on the {networkLabel(done.network)}
             </a>
-            . <button type="button" className="link-btn inline" onClick={() => window.print()}>Print or save as PDF</button>
+            .
           </p>
         </div>
       )}

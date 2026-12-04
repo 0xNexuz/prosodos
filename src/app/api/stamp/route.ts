@@ -4,6 +4,7 @@ import { memoText, ownershipMessage } from "@/lib/proof";
 import { seal, stamp, stampNetwork } from "@/lib/server/anchor";
 import { checkRate, computeStatement, failure, parseQuery, sampleStatement, UserError } from "@/lib/server/compute";
 import { verifyDetached } from "@/lib/server/ed25519";
+import { saveShared } from "@/lib/server/store";
 import { withExclusions } from "@/lib/statement";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,8 @@ export async function POST(req: Request) {
     if (body.sample) {
       const statement = await sampleStatement(excluded);
       const memo = memoText(statement);
-      return NextResponse.json({ statement, tx: await stamp(memo), seal: seal(memo), network: stampNetwork() });
+      const out = { statement, tx: await stamp(memo), seal: seal(memo), network: stampNetwork() };
+      return NextResponse.json({ ...out, short: await saveShared(out) });
     }
 
     const query = parseQuery(body);
@@ -54,7 +56,8 @@ export async function POST(req: Request) {
     if (!sig || !pub || !verifyDetached(pub, message, sig)) throw new UserError("That signature does not belong to this wallet, so the statement was not stamped.", 403);
 
     const memo = memoText(statement);
-    return NextResponse.json({ statement, tx: await stamp(memo), seal: seal(memo), network: stampNetwork(), ownerSig: body.ownerSig });
+    const out = { statement, tx: await stamp(memo), seal: seal(memo), network: stampNetwork(), ownerSig: body.ownerSig };
+    return NextResponse.json({ ...out, short: await saveShared(out) });
   } catch (err) {
     const f = failure(err, "stamp");
     return NextResponse.json({ error: f.message }, { status: f.status });

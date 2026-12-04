@@ -73,3 +73,14 @@ describe("seal", () => {
     expect(sealIsValid(memo, real)).toBe(true);
   });
 });
+
+describe("short links", () => {
+  it("gives one stamp one short name, in the shape the routes accept", async () => {
+    const { ID_RE, shortId } = await import("@/lib/server/store");
+    const a = shortId("5rVJF8952NcpqzuGGTTWJtQchs6hbmwbU6JnWRJYRoV7");
+    expect(a).toBe(shortId("5rVJF8952NcpqzuGGTTWJtQchs6hbmwbU6JnWRJYRoV7"));
+    expect(a).not.toBe(shortId("5rVJF8952NcpqzuGGTTWJtQchs6hbmwbU6JnWRJYRoV8"));
+    expect(ID_RE.test(a)).toBe(true);
+    expect(ID_RE.test("../health/probe")).toBe(false);
+  });
+});

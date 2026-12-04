@@ -1,6 +1,9 @@
 import type { Statement } from "./types";
 
-/** Everything a checker needs, carried inside the link itself. Nothing is stored on a server. */
+/**
+ * Everything a checker needs. A stamped statement is kept in a private store so
+ * a short link can find it; the long form carries it inside the link itself.
+ */
 export interface Shared {
   statement: Statement;
   /** Signature of the Solana transaction that stamped the fingerprint. */

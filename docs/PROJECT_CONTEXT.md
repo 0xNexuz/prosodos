@@ -176,3 +176,10 @@ Timings come from the `Server-Timing` and `X-Prosodos-Work` response headers on 
 ## 2026-12-04 — pages instead of one long scroll
 
 Requested by Eleazar. The home route now shows one page at a time (Start, Why, How it works, Prices, Your statement) with a menu, next/previous buttons and working back button (`#why`, `#how`, `#prices`, `#make`). Form and statement state survive page changes because sections are hidden, not unmounted. Old in-page links (`#result`, `#payments`, `#prove`) open the statement page. VERIFIED locally with a Playwright click-through on 1366 and 390 px widths; no horizontal overflow, no page errors.
+
+## 2026-12-04 — short links, QR and PDF (decision reversed: stamped statements are now stored)
+
+APPROVED by Eleazar: keep stamped statements so links can be short. Private Vercel Blob store `prosodos-statements` (store_iXAHCjqHw4hqOdEw, iad1) connected to the project; `BLOB_READ_WRITE_TOKEN` is set by Vercel. Stamp returns `short`; `/s/<name>` redirects to `/verify?s=<name>`; `/api/s/<name>` serves the stored statement; the check page still recomputes the fingerprint and reads the stamp, so a stored copy that was altered would fail the check. Long in-link form remains as fallback. Stamp panel shows the short link, a QR square and "Save as PDF"; print stylesheet gives a two-page A4 document for the 13-payment sample. `/api/health` has a `storage` probe (write + read back).
+
+IMPLEMENTED and VERIFIED locally with storage calls stubbed (stamp → short link → check page → paste short link; PDF rendered). UNVERIFIED: a real stamp writing to the live store and its short link opening.
+Also fixed: check page opened without a link now asks for the link instead of showing an error.

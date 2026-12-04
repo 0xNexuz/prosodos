@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { storageProbe } from "@/lib/server/store";
 import { anchorAddress, anchorBalanceSol, stampNetwork } from "@/lib/server/anchor";
 import { checkRate, coinGecko, devnetRpc, failure, mainnetRpc } from "@/lib/server/compute";
 
@@ -85,7 +86,8 @@ export async function GET(req: Request) {
       return `${c.length} daily candles; latest close ${Number(c[0]![4]).toFixed(4)} USD, volume ${Math.round(Number(c[0]![5]))} USD`;
     });
 
-    const body = { checkedAt: new Date().toISOString(), solana, devnet, stamping, coingecko: { token, single, currencies, history, pool } };
+    const storage = await probe(storageProbe);
+    const body = { checkedAt: new Date().toISOString(), solana, devnet, stamping, storage, coingecko: { token, single, currencies, history, pool } };
     last = { at: Date.now(), body };
     return NextResponse.json(body);
   } catch (err) {

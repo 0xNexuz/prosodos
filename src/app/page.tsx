@@ -189,7 +189,7 @@ export default function Home() {
 
       <main>
         {/* 1. The promise: a machine pours out your payments as one ribbon */}
-        <section id="top" className="hero page" hidden={page !== "top"}>
+        <section id="top" className="hero view" hidden={page !== "top"}>
           <div className="wrap hero-grid">
             <div className="hero-copy">
               <p className="caption">Proof of income · No. 001 · for people paid onchain</p>
@@ -213,7 +213,7 @@ export default function Home() {
         </section>
 
         {/* 2. The problem: a whirl of papers */}
-        <section id="why" className="why page" hidden={page !== "why"}>
+        <section id="why" className="why view" hidden={page !== "why"}>
           <div className="wrap why-grid">
             <Reveal>
               <Whirl />
@@ -231,7 +231,7 @@ export default function Home() {
         </section>
 
         {/* 3. The steps: a little city of keys */}
-        <section id="how" className="how page" hidden={page !== "how"}>
+        <section id="how" className="how view" hidden={page !== "how"}>
           <div className="wrap">
             <Reveal>
               <p className="caption">How · No. 003</p>
@@ -245,7 +245,7 @@ export default function Home() {
         </section>
 
         {/* 4. Where the numbers come from */}
-        <section id="prices" className="prices page" hidden={page !== "prices"}>
+        <section id="prices" className="prices view" hidden={page !== "prices"}>
           <div className="wrap">
             <Reveal>
               <p className="caption">Prices</p>
