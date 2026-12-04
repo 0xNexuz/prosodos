@@ -19,7 +19,13 @@ export interface Payment {
   kind: "received" | "self";
 }
 
-export type Confidence = "solid" | "thin" | "unpriced";
+/**
+ * solid:    a coin listed on CoinGecko. The only tier added to the headline total.
+ * market:   an unlisted token that traded well enough that day. Shown as its own figure.
+ * thin:     an unlisted token too illiquid to trust.
+ * unpriced: no dependable price.
+ */
+export type Confidence = "solid" | "market" | "thin" | "unpriced";
 
 export interface TokenMeta {
   mint: string;
@@ -77,6 +83,8 @@ export interface StatementLine {
   source: PriceQuote["source"] | null;
   /** False when the user chose to leave this payment out. */
   included: boolean;
+  /** True when the wallet itself sent funds to this sender in the same period, so it is not counted. */
+  selfLinked: boolean;
 }
 
 export interface MonthTotal {
@@ -95,8 +103,12 @@ export interface Statement {
   period: { from: string; to: string };
   lines: StatementLine[];
   totals: {
-    /** Sum of included lines with solid prices. This is the headline number. */
+    /** Sum of included lines paid in CoinGecko-listed coins. This is the headline number. */
     verifiedMinor: number;
+    /** Sum of included lines paid in unlisted but tradable tokens. Shown beside the headline, never added in. */
+    marketMinor: number;
+    /** Payments left out because the wallet also paid that sender. */
+    linkedCount: number;
     /** Sum of included lines priced from thin markets. Shown, never added in. */
     thinMinor: number;
     unpricedCount: number;

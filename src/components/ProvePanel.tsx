@@ -1,0 +1,125 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { base58Encode } from "@/lib/base58";
+import { explorerTx, ownershipMessage } from "@/lib/proof";
+import { pack } from "@/lib/share";
+import type { Statement } from "@/lib/types";
+
+/** The few things every Solana browser wallet offers. */
+interface InjectedWallet {
+  connect(): Promise<{ publicKey?: { toString(): string } } | void>;
+  publicKey?: { toString(): string } | null;
+  signMessage(message: Uint8Array, display?: string): Promise<{ signature: Uint8Array } | Uint8Array>;
+}
+
+function findWallet(): InjectedWallet | null {
+  const w = window as unknown as { phantom?: { solana?: InjectedWallet }; solflare?: InjectedWallet; backpack?: { solana?: InjectedWallet } | InjectedWallet; solana?: InjectedWallet };
+  const backpack = w.backpack && "solana" in w.backpack ? w.backpack.solana : (w.backpack as InjectedWallet | undefined);
+  return w.phantom?.solana ?? w.solflare ?? backpack ?? w.solana ?? null;
+}
+
+type Done = { link: string; tx: string };
+
+/** Step 4. Stamp the statement on Solana and get a link anyone can check. */
+export function ProvePanel({ statement }: { statement: Statement }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // Any change to the figures makes an earlier stamp out of date.
+  useEffect(() => {
+    setDone(null);
+    setError(null);
+  }, [statement.fingerprint]);
+
+  async function go() {
+    setBusy(true);
+    setError(null);
+    try {
+      const excluded = statement.lines.filter((l) => !l.included).map((l) => l.id);
+      let payload: Record<string, unknown>;
+      if (statement.sample) payload = { sample: true, excluded };
+      else {
+        const wallet = findWallet();
+        if (!wallet) throw new Error("No Solana wallet was found in this browser. Open this page in the browser where your wallet is installed, or inside your wallet app.");
+        const connected = await wallet.connect();
+        const address = (connected && connected.publicKey ? connected.publicKey : wallet.publicKey)?.toString();
+        if (address !== statement.wallet) throw new Error("The wallet you connected is a different one from the wallet on this statement. Switch to the right wallet and try again.");
+        const signed = await wallet.signMessage(new TextEncoder().encode(ownershipMessage(statement.wallet, statement.fingerprint)), "utf8");
+        const signature = signed instanceof Uint8Array ? signed : signed.signature;
+        payload = { wallet: statement.wallet, currency: statement.currency, from: statement.period.from, to: statement.period.to, excluded, fingerprint: statement.fingerprint, ownerSig: base58Encode(signature) };
+      }
+      const res = await fetch("/api/stamp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "The statement could not be stamped. Please try again.");
+      const packed = await pack({ statement: body.statement as Statement, tx: body.tx as string, ownerSig: body.ownerSig as string | undefined });
+      setDone({ link: `${window.location.origin}/verify#${packed}`, tx: body.tx as string });
+    } catch (e) {
+      const m = e instanceof Error ? e.message : "";
+      setError(/reject|denied|cancel/i.test(m) ? "You cancelled the request in your wallet. Nothing was stamped." : m || "The statement could not be stamped. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="prove" id="prove" aria-label="Prove it">
+      <div className="prove-head">
+        <span className="city-n">4</span>
+        <h2 className="section-title first">Prove it</h2>
+      </div>
+
+      {!done ? (
+        <>
+          <p className="section-help">
+            {statement.sample
+              ? "Stamp this sample to see what a landlord or bank officer would see when they check it."
+              : "Confirm the wallet is yours, and we stamp these exact figures on Solana. It is free: you sign a message, not a payment, and nothing leaves your wallet."}
+          </p>
+          <button type="button" className="btn" onClick={() => void go()} disabled={busy}>
+            {busy ? "Stamping…" : statement.sample ? "Stamp this sample" : "Confirm it is mine and stamp it"}
+          </button>
+          {busy && <p className="prove-wait" role="status">Writing the stamp to Solana. This takes a few seconds.</p>}
+          {error && (
+            <p className="notice error" role="alert">
+              {error}
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="prove-done" role="status">
+          <span className="ink-stamp green" aria-hidden="true">
+            Stamped
+          </span>
+          <p className="section-help">Send this link to whoever is asking. They need no wallet and no account. Everything they check is inside the link, and nothing about you is stored on our server.</p>
+          <div className="share-row">
+            <input readOnly value={done.link} aria-label="Link to share" onFocus={(e) => e.currentTarget.select()} />
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => {
+                void navigator.clipboard?.writeText(done.link).then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1800);
+                });
+              }}
+            >
+              {copied ? "Copied" : "Copy link"}
+            </button>
+            <a className="btn" href={done.link} target="_blank" rel="noreferrer">
+              Open as the checker
+            </a>
+          </div>
+          <p className="prove-small">
+            <a href={explorerTx(done.tx)} target="_blank" rel="noreferrer">
+              See the stamp on Solana
+            </a>{" "}
+            (test network). <button type="button" className="link-btn inline" onClick={() => window.print()}>Print or save as PDF</button>
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}

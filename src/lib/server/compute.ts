@@ -1,0 +1,101 @@
+import { isSolanaAddress } from "../base58";
+import { CoinGecko } from "../coingecko/client";
+import { buildPriceBook } from "../pricing";
+import { RateLimiter } from "../ratelimit";
+import { sampleStatement } from "../sample";
+import { collectIncoming } from "../solana/incoming";
+import { SolanaRpc } from "../solana/rpc";
+import { buildStatement } from "../statement";
+import type { Statement } from "../types";
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_PERIOD_DAYS = 366;
+
+export class UserError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+export interface StatementQuery {
+  wallet: string;
+  currency: string;
+  from: string;
+  to: string;
+}
+
+/** Validate and normalise what a visitor asked for. Throws a UserError with a plain message. */
+export function parseQuery(q: { wallet?: string | null; currency?: string | null; from?: string | null; to?: string | null }): StatementQuery {
+  const wallet = (q.wallet ?? "").trim();
+  if (!isSolanaAddress(wallet)) throw new UserError("That does not look like a Solana wallet address.");
+  const currency = (q.currency ?? "usd").trim().toLowerCase();
+  if (!/^[a-z]{3,4}$/.test(currency)) throw new UserError("Choose a currency such as USD or NGN.");
+  const to = q.to ?? new Date().toISOString().slice(0, 10);
+  const from = q.from ?? new Date(Date.parse(`${to}T00:00:00Z`) - 182 * 86_400_000).toISOString().slice(0, 10);
+  if (!DAY_RE.test(from) || !DAY_RE.test(to)) throw new UserError("Dates must look like 2026-06-01.");
+  const fromTs = Date.parse(`${from}T00:00:00Z`) / 1000;
+  const toTs = Date.parse(`${to}T23:59:59Z`) / 1000;
+  if (!Number.isFinite(fromTs) || !Number.isFinite(toTs) || fromTs > toTs) throw new UserError("The start date must be before the end date.");
+  if ((toTs - fromTs) / 86_400 > MAX_PERIOD_DAYS) throw new UserError("Choose a period of one year or less.");
+  return { wallet, currency, from, to };
+}
+
+export const mainnetRpc = () => new SolanaRpc(process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com");
+export const devnetRpc = () => new SolanaRpc(process.env.SOLANA_DEVNET_RPC_URL || "https://api.devnet.solana.com");
+
+export function coinGecko(): CoinGecko {
+  const apiKey = process.env.COINGECKO_API_KEY;
+  if (!apiKey) throw new UserError("This server has no CoinGecko key set up yet. Try the sample statement instead.", 503);
+  return new CoinGecko({ apiKey, plan: process.env.COINGECKO_API_PLAN === "demo" ? "demo" : "pro" });
+}
+
+/**
+ * Per-visitor limits (best effort, per running instance). Building or stamping a
+ * statement costs many upstream calls, so it gets a small allowance. Checking a
+ * shared statement is cheap and must stay easy for the person doing the checking.
+ */
+const limiters = { heavy: new RateLimiter(5, 60_000), light: new RateLimiter(40, 60_000) };
+export function checkRate(req: Request, cost: keyof typeof limiters = "heavy"): void {
+  const visitor = (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || "unknown";
+  if (!limiters[cost].allow(visitor)) throw new UserError("That is a lot of requests in a short time. Please wait a minute and try again.", 429);
+}
+
+/**
+ * Short-lived memory of finished statements (all payments included). It makes
+ * ticking boxes, stamping and re-opening cheap, and keeps the figures the
+ * owner saw identical to the figures that get stamped a moment later.
+ */
+const CACHE_MS = 10 * 60_000;
+const cache = new Map<string, { at: number; statement: Statement }>();
+
+/** The authoritative statement for a wallet, computed on the server from Solana and CoinGecko. */
+export async function computeStatement(q: StatementQuery): Promise<Statement> {
+  const key = `${q.wallet}|${q.currency}|${q.from}|${q.to}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.statement;
+
+  const cg = coinGecko();
+  const fromTs = Date.parse(`${q.from}T00:00:00Z`) / 1000;
+  const toTs = Date.parse(`${q.to}T23:59:59Z`) / 1000;
+  const collected = await collectIncoming(mainnetRpc(), q.wallet, fromTs, toTs);
+  const received = collected.payments.filter((p) => p.kind === "received");
+  const { book, warnings } = await buildPriceBook(cg, received.map((p) => p.mint), fromTs, toTs, q.currency);
+  if (collected.truncated) warnings.push("This wallet is very active, so only its most recent activity in the period was read. Choose a shorter period for a complete statement.");
+
+  const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period: { from: q.from, to: q.to }, payments: received, book, paidOut: collected.paidOut, warnings });
+  cache.set(key, { at: Date.now(), statement });
+  if (cache.size > 200) cache.delete(cache.keys().next().value!);
+  return statement;
+}
+
+export { sampleStatement };
+
+/** Turn any failure into a safe response. Upstream details are logged, never returned. */
+export function failure(err: unknown, where: string): { message: string; status: number } {
+  if (err instanceof UserError) return { message: err.message, status: err.status };
+  console.error(`${where} failed:`, err instanceof Error ? err.message : "unknown error");
+  return { message: "We could not finish that right now. Please try again in a minute.", status: 502 };
+}

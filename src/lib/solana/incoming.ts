@@ -89,6 +89,43 @@ export function extractIncoming(tx: ParsedTx, wallet: string): Payment[] {
   return out;
 }
 
+/**
+ * Pure: who did the wallet itself pay in this transaction? Used to spot money
+ * going round in a circle (you pay a second wallet, it "pays" you back).
+ */
+export function extractPaidOut(tx: ParsedTx, wallet: string): string[] {
+  if (!tx.meta || tx.meta.err) return [];
+  const keys = tx.transaction.message.accountKeys;
+  if (!keys.some((k) => k.pubkey === wallet && k.signer)) return [];
+  const out = new Set<string>();
+
+  const deltas = new Map<string, { owner: string; mint: string; delta: bigint }>();
+  const apply = (list: TokenBalance[] | null | undefined, sign: 1n | -1n) => {
+    for (const b of list ?? []) {
+      if (!b.owner) continue;
+      const key = `${b.owner}|${b.mint}`;
+      const cur = deltas.get(key) ?? { owner: b.owner, mint: b.mint, delta: 0n };
+      cur.delta += sign * BigInt(b.uiTokenAmount.amount);
+      deltas.set(key, cur);
+    }
+  };
+  apply(tx.meta.postTokenBalances, 1n);
+  apply(tx.meta.preTokenBalances, -1n);
+  const sentMints = new Set([...deltas.values()].filter((d) => d.owner === wallet && d.delta < 0n).map((d) => d.mint));
+  for (const d of deltas.values()) if (d.owner !== wallet && d.delta > 0n && sentMints.has(d.mint)) out.add(d.owner);
+
+  const idx = keys.findIndex((k) => k.pubkey === wallet);
+  const mine = idx >= 0 ? (tx.meta.postBalances[idx] ?? 0) - (tx.meta.preBalances[idx] ?? 0) : 0;
+  // More than the network fee left the wallet, so someone was paid in SOL.
+  if (mine < -20_000) {
+    keys.forEach((k, i) => {
+      const d = (tx.meta!.postBalances[i] ?? 0) - (tx.meta!.preBalances[i] ?? 0);
+      if (i !== idx && d > 0) out.add(k.pubkey);
+    });
+  }
+  return [...out];
+}
+
 export interface CollectOptions {
   /** Hard cap on transactions fetched, to keep one request bounded. */
   maxTransactions?: number;
@@ -100,6 +137,8 @@ export interface CollectResult {
   /** True when the cap was hit and older activity in the period was skipped. */
   truncated: boolean;
   accountsScanned: number;
+  /** Everyone the wallet itself paid in the period. */
+  paidOut: string[];
 }
 
 interface SigInfo {
@@ -163,6 +202,7 @@ export async function collectIncoming(
   const queue = ordered.slice(0, maxTransactions);
 
   const payments: Payment[] = [];
+  const paidOut = new Set<string>();
   let cursor = 0;
   const worker = async () => {
     for (;;) {
@@ -172,11 +212,14 @@ export async function collectIncoming(
         sig,
         { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" },
       ]);
-      if (tx) payments.push(...extractIncoming(tx, wallet));
+      if (tx) {
+        payments.push(...extractIncoming(tx, wallet));
+        for (const who of extractPaidOut(tx, wallet)) paidOut.add(who);
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length || 1) }, worker));
 
   payments.sort((a, b) => a.blockTime - b.blockTime || a.signature.localeCompare(b.signature));
-  return { payments, truncated, accountsScanned: addresses.size };
+  return { payments, truncated, accountsScanned: addresses.size, paidOut: [...paidOut] };
 }

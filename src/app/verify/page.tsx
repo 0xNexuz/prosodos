@@ -1,0 +1,210 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { longDate, money, shortAddress, tokenAmount } from "@/lib/format";
+import { explorerTx } from "@/lib/proof";
+import { unpack, type Shared } from "@/lib/share";
+import type { Statement } from "@/lib/types";
+
+type Check = { ok: boolean | null; detail: string };
+type Result = { verdict: "genuine" | "sample" | "problem" | "incomplete"; checks: Record<"document" | "stamp" | "owner" | "payments", Check>; stampedAt: number | null };
+
+const TITLES: Record<keyof Result["checks"], string> = {
+  document: "Nothing has been changed",
+  stamp: "Stamped on Solana by Prosodos",
+  owner: "Shared by the wallet's owner",
+  payments: "Payments found on Solana",
+};
+
+const VERDICT: Record<Result["verdict"], { word: string; line: string; tone: string }> = {
+  genuine: { word: "Genuine", line: "This statement is exactly as Prosodos made it, and it was shared by the owner of the wallet.", tone: "green" },
+  sample: { word: "Sample checks out", line: "This is a sample with invented data. It shows what a real check looks like.", tone: "green" },
+  problem: { word: "Do not rely on this", line: "At least one check failed. Ask the sender for a fresh link.", tone: "red" },
+  incomplete: { word: "Could not finish", line: "Some checks could not be completed just now. Nothing looked wrong. Please try again in a minute.", tone: "blue" },
+};
+
+export default function VerifyPage() {
+  const [shared, setShared] = useState<Shared | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tampered, setTampered] = useState(false);
+  const [busy, setBusy] = useState(true);
+
+  async function check(payload: Shared) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "The check could not be run.");
+      setResult(body as Result);
+    } catch (e) {
+      setResult(null);
+      setError(e instanceof Error ? e.message : "The check could not be run.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    const packed = window.location.hash.slice(1);
+    if (!packed) {
+      setBusy(false);
+      setError("This page checks a Prosodos statement. Open it using the link the sender gave you.");
+      return;
+    }
+    unpack(packed)
+      .then((s) => {
+        setShared(s);
+        return check(s);
+      })
+      .catch(() => {
+        setBusy(false);
+        setError("This link is incomplete or damaged. Ask the sender to copy it again.");
+      });
+  }, []);
+
+  /** Show what happens when someone edits a figure: add a million to the total and check again. */
+  function toggleTamper() {
+    if (!shared) return;
+    const next = !tampered;
+    setTampered(next);
+    const s = shared.statement;
+    const forged: Statement = next ? { ...s, totals: { ...s.totals, verifiedMinor: s.totals.verifiedMinor + 100_000_000 } } : s;
+    void check({ ...shared, statement: forged });
+  }
+
+  const s = shared?.statement;
+  const shownTotal = s ? s.totals.verifiedMinor + (tampered ? 100_000_000 : 0) : 0;
+  const v = result ? VERDICT[result.verdict] : null;
+
+  return (
+    <>
+      <header className="topbar">
+        <a className="brand" href="/" aria-label="Prosodos home">
+          <span className="brand-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M2 11V3h5.2a2.8 2.8 0 0 1 0 5.6H2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          Prosodos
+        </a>
+        <nav aria-label="Sections">
+          <a href="/" className="nav-cta">
+            Make your own
+          </a>
+        </nav>
+      </header>
+
+      <main className="wrap verify">
+        <p className="caption">Statement check</p>
+        <h1 className="verify-title">Is this income statement real?</h1>
+        <p className="lede">You were sent a statement of payments received in crypto. This page checks it for you. You do not need a wallet, an account or any knowledge of crypto.</p>
+
+        {busy && (
+          <div className="working" role="status">
+            <span className="printing" aria-hidden="true" />
+            Checking the statement against Solana…
+          </div>
+        )}
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {v && result && s && !busy && (
+          <section className={`verdict ${v.tone}`} aria-live="polite">
+            <span className={`ink-stamp big ${v.tone}`}>{v.word}</span>
+            <p className="verdict-line">{v.line}</p>
+            <ul className="checks">
+              {(Object.keys(TITLES) as (keyof Result["checks"])[]).map((k) => {
+                const c = result.checks[k];
+                return (
+                  <li key={k} className={c.ok === true ? "pass" : c.ok === false ? "fail" : "skip"}>
+                    <span className="mark" aria-hidden="true">
+                      {c.ok === true ? "✓" : c.ok === false ? "✕" : "–"}
+                    </span>
+                    <span>
+                      <strong>{TITLES[k]}</strong>
+                      <span className="sr-only">{c.ok === true ? " (passed)" : c.ok === false ? " (failed)" : " (not applicable)"}</span>
+                      <br />
+                      {c.detail}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {result.stampedAt && shared && (
+              <p className="prove-small">
+                Stamped {new Date(result.stampedAt * 1000).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" })}.{" "}
+                <a href={explorerTx(shared.tx)} target="_blank" rel="noreferrer">
+                  See the stamp on Solana
+                </a>{" "}
+                (test network).
+              </p>
+            )}
+          </section>
+        )}
+
+        {s && (
+          <article className="sheet verify-sheet" aria-label="The statement being checked">
+            <header className="sheet-head">
+              <div>
+                <p className="eyebrow">Income statement</p>
+                <p className="meta">
+                  Wallet {shortAddress(s.wallet)} · {longDate(s.period.from)} to {longDate(s.period.to)}
+                </p>
+              </div>
+              {s.sample && <span className="badge">Sample: invented data</span>}
+            </header>
+            <div className="page">
+              <p className="eyebrow">Income received</p>
+              <p className={`total${tampered ? " forged" : ""}`}>{money(shownTotal, s.currency)}</p>
+              {s.totals.marketMinor > 0 && (
+                <p className="also">
+                  <strong>Plus {money(s.totals.marketMinor, s.currency)}</strong> in smaller tokens, kept as a separate figure.
+                </p>
+              )}
+              <p className="total-note">
+                Income in {s.stability.monthsWithIncome} of {s.stability.monthsInPeriod} months. Average month {money(s.stability.averageMonthMinor, s.currency)}, lowest month {money(s.stability.lowestMonthMinor, s.currency)}.
+              </p>
+
+              <div className="tamper">
+                <button type="button" className="btn ghost" onClick={toggleTamper} disabled={busy}>
+                  {tampered ? "Put the real total back" : `Try to cheat: add ${money(100_000_000, s.currency)} to the total`}
+                </button>
+                <p className="prove-small">{tampered ? "The total above was edited after stamping. Look at the result: the check catches it." : "Curious whether an edited statement would slip through? Press this and watch the check."}</p>
+              </div>
+
+              <h2 className="section-title">Payments counted</h2>
+              <ul className="lines plain">
+                {s.lines
+                  .filter((l) => l.included && !l.selfLinked && l.confidence === "solid")
+                  .map((l) => (
+                    <li key={l.id} className="line">
+                      <div className="line-cells">
+                        <span className="line-what">
+                          {tokenAmount(l.amount)} {l.symbol}
+                        </span>
+                        <span className="line-value">{money(l.valueMinor, s.currency)}</span>
+                        <span className="line-sub">
+                          {longDate(l.receivedAt)} · from {shortAddress(l.sender)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+            <footer className="sheet-foot">
+              <p>
+                Statement fingerprint: <span className="mono">{s.fingerprint}</span>
+              </p>
+              <p>A statement shows payments a wallet received. It does not say who the payer was or why they paid. Payments read from Solana. Price data by CoinGecko.</p>
+            </footer>
+          </article>
+        )}
+      </main>
+    </>
+  );
+}

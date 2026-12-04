@@ -31,7 +31,7 @@ export function classify(meta: TokenMeta | undefined, quote: PriceQuote | null, 
   if (valueUsd != null && (quote.dayVolumeUsd == null || valueUsd > quote.dayVolumeUsd * RULES.maxShareOfDayVolume)) {
     return { confidence: "thin", note: `This payment was large compared with what traded that day, so it could not have been sold near this price.${dated}` };
   }
-  return { confidence: "solid", note: `Priced from its most active Solana market that day.${dated}` };
+  return { confidence: "market", note: `Not a listed coin. Priced from its most active Solana market that day and kept as a separate figure.${dated}` };
 }
 
 function monthsBetween(from: string, to: string): string[] {
@@ -59,6 +59,8 @@ export interface BuildInput {
   book: PriceBook;
   /** Line ids the user chose to leave out. */
   excluded?: string[];
+  /** Addresses this wallet sent funds to in the period. Payments from them are not counted. */
+  paidOut?: string[];
   warnings?: string[];
   sample?: boolean;
 }
@@ -83,6 +85,7 @@ export function statementBody(s: Omit<Statement, "fingerprint">) {
       confidence: l.confidence,
       source: l.source,
       included: l.included,
+      selfLinked: l.selfLinked,
     })),
   };
 }
@@ -93,10 +96,14 @@ export async function fingerprintOf(s: Omit<Statement, "fingerprint">): Promise<
 
 /** Totals, months and stability, derived only from the lines and the period. */
 export function summarize(lines: StatementLine[], period: Statement["period"]): Pick<Statement, "totals" | "months" | "stability"> {
-  const counted = lines.filter((l) => l.included && l.confidence === "solid" && l.valueMinor != null);
-  const verifiedMinor = counted.reduce((sum, l) => sum + (l.valueMinor ?? 0), 0);
-  const thinMinor = lines.filter((l) => l.included && l.confidence === "thin").reduce((sum, l) => sum + (l.valueMinor ?? 0), 0);
-  const unpricedCount = lines.filter((l) => l.included && l.confidence === "unpriced").length;
+  const live = lines.filter((l) => l.included && !l.selfLinked);
+  const sum = (ls: StatementLine[]) => ls.reduce((t, l) => t + (l.valueMinor ?? 0), 0);
+  const counted = live.filter((l) => l.confidence === "solid" && l.valueMinor != null);
+  const verifiedMinor = sum(counted);
+  const marketMinor = sum(live.filter((l) => l.confidence === "market"));
+  const thinMinor = sum(live.filter((l) => l.confidence === "thin"));
+  const unpricedCount = live.filter((l) => l.confidence === "unpriced").length;
+  const linkedCount = lines.filter((l) => l.included && l.selfLinked).length;
 
   const byMonth = new Map<string, MonthTotal>(monthsBetween(period.from, period.to).map((m) => [m, { month: m, verifiedMinor: 0, payments: 0 }]));
   const payerMonths = new Map<string, Set<string>>();
@@ -114,7 +121,7 @@ export function summarize(lines: StatementLine[], period: Statement["period"]): 
   const months = [...byMonth.values()];
 
   return {
-    totals: { verifiedMinor, thinMinor, unpricedCount },
+    totals: { verifiedMinor, marketMinor, thinMinor, unpricedCount, linkedCount },
     months,
     stability: {
       monthsInPeriod: months.length,
@@ -132,6 +139,7 @@ export function summarize(lines: StatementLine[], period: Statement["period"]): 
 /** Turn payments and prices into a statement. */
 export async function buildStatement(input: BuildInput): Promise<Statement> {
   const excluded = new Set(input.excluded ?? []);
+  const paidOut = new Set(input.paidOut ?? []);
   const lines: StatementLine[] = [];
 
   for (const p of input.payments) {
@@ -163,6 +171,7 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
       note,
       source: quote?.source ?? null,
       included: !excluded.has(id),
+      selfLinked: p.sender != null && paidOut.has(p.sender),
     });
   }
 

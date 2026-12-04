@@ -12,8 +12,8 @@ describe("classify", () => {
   it("counts listed coins", () => {
     expect(classify(coin, { unitPrice: 1500, unitPriceUsd: null, dayVolumeUsd: null, source: { kind: "coin", ref: "usd-coin", day: "2026-10-10", exactDay: true } }, null).confidence).toBe("solid");
   });
-  it("counts a long-tail payment the market could absorb", () => {
-    expect(classify(tail, poolQuote(), 4_000).confidence).toBe("solid");
+  it("keeps a tradable but unlisted token in its own tier, never the headline", () => {
+    expect(classify(tail, poolQuote(), 4_000).confidence).toBe("market");
   });
   it("flags low liquidity as thin", () => {
     expect(classify({ ...tail, liquidityUsd: RULES.minLiquidityUsd - 1 }, poolQuote(), 100).confidence).toBe("thin");
@@ -49,7 +49,7 @@ const p = (sig: string, iso: string, mint: string, raw: string, kind: Payment["k
 const payments: Payment[] = [
   p("s1", "2026-09-05T10:00:00Z", "C", "1000000000"), // 1,000 USDC -> 1,500,000
   p("s2", "2026-10-05T10:00:00Z", "C", "1000000000"),
-  p("s3", "2026-10-20T10:00:00Z", "T", "10000000000", "received", "DaoB"), // 10,000 TAIL, $1,000 -> solid
+  p("s3", "2026-10-20T10:00:00Z", "T", "10000000000", "received", "DaoB"), // 10,000 TAIL, $1,000 -> market tier
   p("s4", "2026-10-21T10:00:00Z", "T", "900000000000", "received", "DaoB"), // $90,000 vs $50k volume -> thin
   p("s5", "2026-10-22T10:00:00Z", "X", "5000000"), // unknown -> unpriced
   p("s6", "2026-10-23T10:00:00Z", "C", "7000000000", "self"), // swap proceeds -> ignored
@@ -58,10 +58,10 @@ const payments: Payment[] = [
 const input = { wallet: "W", currency: "ngn", period: { from: "2026-09-01", to: "2026-11-30" }, payments, book };
 
 describe("buildStatement", () => {
-  it("counts only solid payments from other people inside the period", async () => {
+  it("counts only listed coins from other people inside the period", async () => {
     const s = await buildStatement(input);
     expect(s.lines.map((l) => l.signature)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
-    expect(s.totals).toEqual({ verifiedMinor: 150_000_000 + 150_000_000 + 150_000_000, thinMinor: 13_500_000_000, unpricedCount: 1 });
+    expect(s.totals).toEqual({ verifiedMinor: 300_000_000, marketMinor: 150_000_000, thinMinor: 13_500_000_000, unpricedCount: 1, linkedCount: 0 });
     expect(s.currency).toBe("NGN");
   });
 
@@ -69,16 +69,35 @@ describe("buildStatement", () => {
     const s = await buildStatement(input);
     expect(s.months).toEqual([
       { month: "2026-09", verifiedMinor: 150_000_000, payments: 1 },
-      { month: "2026-10", verifiedMinor: 300_000_000, payments: 2 },
+      { month: "2026-10", verifiedMinor: 150_000_000, payments: 1 },
       { month: "2026-11", verifiedMinor: 0, payments: 0 },
     ]);
-    expect(s.stability).toEqual({ monthsInPeriod: 3, monthsWithIncome: 2, averageMonthMinor: 150_000_000, lowestMonthMinor: 0, repeatPayers: [{ sender: "ClientA", months: 2 }] });
+    expect(s.stability).toEqual({ monthsInPeriod: 3, monthsWithIncome: 2, averageMonthMinor: 100_000_000, lowestMonthMinor: 0, repeatPayers: [{ sender: "ClientA", months: 2 }] });
   });
 
   it("lets the owner leave a payment out, and the total follows", async () => {
     const s = await buildStatement({ ...input, excluded: ["s2:C"] });
     expect(s.lines.find((l) => l.id === "s2:C")!.included).toBe(false);
-    expect(s.totals.verifiedMinor).toBe(300_000_000);
+    expect(s.totals.verifiedMinor).toBe(150_000_000);
+  });
+
+  it("cannot be inflated with a self-made token, however much staged trading it has", async () => {
+    const staged: PriceBook = {
+      meta: () => ({ mint: "FAKE", symbol: "FAKE", name: "My own token", coinId: null, topPool: "P", liquidityUsd: 5_000_000 }),
+      quote: (_m, day) => ({ unitPrice: 1500, unitPriceUsd: 1, dayVolumeUsd: 90_000_000, source: { kind: "pool", ref: "P", day, exactDay: true } }),
+    };
+    const s = await buildStatement({ ...input, book: staged, payments: [p("x", "2026-10-10T00:00:00Z", "FAKE", "10000000000", "received", "Other")] });
+    expect(s.totals.verifiedMinor).toBe(0);
+    expect(s.totals.marketMinor).toBe(1_500_000_000);
+  });
+
+  it("does not count money from a sender the wallet itself paid", async () => {
+    const s = await buildStatement({ ...input, paidOut: ["ClientA"] });
+    expect(s.lines.filter((l) => l.selfLinked).map((l) => l.signature)).toEqual(["s1", "s2", "s5"]);
+    expect(s.totals.verifiedMinor).toBe(0);
+    expect(s.totals.linkedCount).toBe(3);
+    expect(s.totals.unpricedCount).toBe(0);
+    expect(s.fingerprint).not.toBe((await buildStatement(input)).fingerprint);
   });
 
   it("gives the same fingerprint for the same data and a different one after any edit", async () => {
@@ -102,7 +121,9 @@ describe("sample statement", () => {
     const s = await sampleStatement();
     expect(s.sample).toBe(true);
     expect(s.warnings[0]).toContain("invented");
-    expect(new Set(s.lines.map((l) => l.confidence))).toEqual(new Set(["solid", "thin", "unpriced"]));
+    expect(new Set(s.lines.map((l) => l.confidence))).toEqual(new Set(["solid", "market", "thin", "unpriced"]));
+    expect(s.totals.linkedCount).toBe(1);
+    expect(s.totals.verifiedMinor).toBe(1_285_950_000);
     expect(s.stability.monthsWithIncome).toBe(6);
   });
 });

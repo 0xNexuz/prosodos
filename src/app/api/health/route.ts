@@ -1,0 +1,69 @@
+import { NextResponse } from "next/server";
+import { anchorAddress, anchorBalanceSol } from "@/lib/server/anchor";
+import { checkRate, coinGecko, devnetRpc, failure, mainnetRpc } from "@/lib/server/compute";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+const USDC = "EPjFWdd5AufqSSqeM1qN81xWxsRjXPdQCa5XQpxSWPyy";
+
+type Probe = { ok: boolean; detail: string };
+const probe = async (fn: () => Promise<string>): Promise<Probe> => {
+  try {
+    return { ok: true, detail: await fn() };
+  } catch (e) {
+    // Status codes only; never the request, which would include the key.
+    const m = e instanceof Error ? e.message : "failed";
+    return { ok: false, detail: m.replace(/https?:\/\/\S+/g, "[url]").slice(0, 160) };
+  }
+};
+
+let last: { at: number; body: unknown } | null = null;
+
+/**
+ * Makes one small real call to each service this app depends on and reports
+ * what came back. It is how we know the live integrations work, and it shows
+ * the exact response shapes the pricing code relies on.
+ */
+export async function GET(req: Request) {
+  try {
+    if (last && Date.now() - last.at < 60_000) return NextResponse.json(last.body);
+    checkRate(req, "light");
+    const day = 86_400;
+    const now = Math.floor(Date.now() / 1000);
+    let topPool = "";
+
+    const solana = await probe(async () => `slot ${await mainnetRpc().call<number>("getSlot", [])}`);
+    const devnet = await probe(async () => `slot ${await devnetRpc().call<number>("getSlot", [])}`);
+    const stamping = await probe(async () => `${anchorAddress()} holds ${await anchorBalanceSol()} test SOL`);
+
+    const token = await probe(async () => {
+      const r = await coinGecko().get<{ data?: { attributes?: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } }[] }>(`/onchain/networks/solana/tokens/multi/${USDC}`, { include: "top_pools" });
+      const t = r.data?.[0];
+      topPool = (t?.relationships?.top_pools?.data?.[0]?.id ?? "").replace(/^solana_/, "");
+      const a = t?.attributes ?? {};
+      if (!t) throw new Error("no token in response");
+      return `symbol=${String(a.symbol)} coingecko_coin_id=${String(a.coingecko_coin_id)} total_reserve_in_usd=${a.total_reserve_in_usd == null ? "null" : "present"} top_pool=${topPool ? "present" : "missing"}`;
+    });
+    const history = await probe(async () => {
+      const r = await coinGecko().get<{ prices?: [number, number][] }>("/coins/usd-coin/market_chart/range", { vs_currency: "ngn", from: now - 5 * day, to: now, interval: "daily" });
+      const p = r.prices ?? [];
+      if (p.length === 0) throw new Error("no prices in response");
+      return `${p.length} daily NGN prices; latest 1 USDC = ${Math.round(p[p.length - 1]![1])} NGN`;
+    });
+    const pool = await probe(async () => {
+      if (!topPool) throw new Error("no pool to test with");
+      const r = await coinGecko().get<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${topPool}/ohlcv/day`, { before_timestamp: now, limit: 5, currency: "usd", token: USDC });
+      const c = r.data?.attributes?.ohlcv_list ?? [];
+      if (c.length === 0) throw new Error("no candles in response");
+      return `${c.length} daily candles; latest close ${Number(c[0]![4]).toFixed(4)} USD, volume ${Math.round(Number(c[0]![5]))} USD`;
+    });
+
+    const body = { checkedAt: new Date().toISOString(), solana, devnet, stamping, coingecko: { token, history, pool } };
+    last = { at: Date.now(), body };
+    return NextResponse.json(body);
+  } catch (err) {
+    const f = failure(err, "health");
+    return NextResponse.json({ error: f.message }, { status: f.status });
+  }
+}

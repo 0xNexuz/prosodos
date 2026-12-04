@@ -25,3 +25,18 @@ export function isSolanaAddress(input: string): boolean {
   if (typeof input !== "string" || input.length < 32 || input.length > 44) return false;
   return base58Decode(input)?.length === 32;
 }
+
+export function base58Encode(bytes: Uint8Array): string {
+  let n = 0n;
+  for (const b of bytes) n = (n << 8n) | BigInt(b);
+  let out = "";
+  while (n > 0n) {
+    out = ALPHABET[Number(n % 58n)] + out;
+    n /= 58n;
+  }
+  for (const b of bytes) {
+    if (b === 0) out = "1" + out;
+    else break;
+  }
+  return out;
+}

@@ -76,7 +76,7 @@ const STEPS: { id: StepId; n: string; word: string; text: string; cx: number; cy
   { id: "paste", n: "1", word: "PASTE", text: "Your wallet address. It is public, so no password and no connection.", cx: 320, cy: 92 },
   { id: "price", n: "2", word: "PRICE", text: "CoinGecko data values each payment in your currency on the day it arrived.", cx: 484, cy: 174 },
   { id: "pick", n: "3", word: "PICK", text: "Untick anything that was not income. The total follows.", cx: 156, cy: 174 },
-  { id: "prove", n: "4", word: "PROVE", text: "Hand over a statement anyone can check for themselves.", cx: 320, cy: 256, soon: true },
+  { id: "prove", n: "4", word: "PROVE", text: "Stamp it on Solana and hand over a link anyone can check.", cx: 320, cy: 256 },
 ];
 
 const pts = (a: number[][]) => a.map((p) => p.join(",")).join(" ");
@@ -160,7 +160,7 @@ export function KeyCity({ onStep }: { onStep: (id: StepId) => void }) {
 /* PRICES: where CoinGecko comes in                                    */
 /* ------------------------------------------------------------------ */
 
-const CURRENCIES = ["NGN ₦", "PHP ₱", "EUR €", "GBP £", "MYR RM", "CAD $", "AUD $", "USD $", "KES KSh", "INR ₹", "BRL R$", "ZAR R"];
+const CURRENCIES = ["NGN ₦", "PHP ₱", "EUR €", "GBP £", "MYR RM", "CAD $", "AUD $", "USD $", "INR ₹", "BRL R$", "ZAR R"];
 
 export function PriceBand() {
   return (
@@ -181,7 +181,7 @@ export function PriceBand() {
         <li>
           <span className="pc-n">C</span>
           <h3>Could you really have sold it?</h3>
-          <p>That day&apos;s trading decides it. If too little was changing hands, the payment is shown but never counted.</p>
+          <p>That day&apos;s trading decides it. Only well-known listed coins reach the headline. Smaller tokens are priced and shown separately, and thinly traded ones are never counted.</p>
           <code>pool volume · token liquidity</code>
         </li>
       </ol>

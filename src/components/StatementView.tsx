@@ -2,9 +2,11 @@
 
 import { longDate, money, monthName, shortAddress, tokenAmount } from "@/lib/format";
 import type { Confidence, Statement, StatementLine } from "@/lib/types";
+import { ProvePanel } from "./ProvePanel";
 
 const TAG: Record<Confidence, string> = {
   solid: "Counted",
+  market: "Kept separate: smaller token",
   thin: "Not counted: thin market",
   unpriced: "Not counted: no price",
 };
@@ -64,15 +66,16 @@ function Line({ line, currency, sample, index, onToggle }: { line: StatementLine
         </label>
         <div className="line-cells">
           <span className="line-what">{what}</span>
-          <span className={`line-value${line.included && line.confidence === "solid" ? "" : " muted"}`}>{money(line.valueMinor, currency)}</span>
+          <span className={`line-value${line.included && !line.selfLinked && line.confidence === "solid" ? "" : " muted"}`}>{money(line.valueMinor, currency)}</span>
           <span className="line-sub">
             {day} · from {shortAddress(line.sender)}
           </span>
-          <span className={`pill ${line.confidence}`}>{line.included ? TAG[line.confidence] : "Left out by you"}</span>
+          <span className={`pill ${line.selfLinked ? "linked" : line.confidence}`}>{!line.included ? "Left out by you" : line.selfLinked ? "Not counted: your own money" : TAG[line.confidence]}</span>
         </div>
       </div>
       <details>
         <summary>Why this value?</summary>
+        {line.selfLinked && <p>This wallet also sent money to this sender in the same period, so this looks like your own money coming back. It is never counted.</p>}
         <p>{line.note}</p>
         <p>Price source: {sourceText(line)}</p>
         {line.unitPrice != null && (
@@ -96,8 +99,8 @@ function Line({ line, currency, sample, index, onToggle }: { line: StatementLine
 export function StatementView({ statement, onToggle }: { statement: Statement; onToggle: (id: string) => void }) {
   const { currency, totals, stability, months, lines } = statement;
   const top = Math.max(1, ...months.map((m) => m.verifiedMinor));
-  const counted = lines.filter((l) => l.included && l.confidence === "solid").length;
-  const notCounted = lines.filter((l) => l.included && l.confidence !== "solid").length;
+  const counted = lines.filter((l) => l.included && !l.selfLinked && l.confidence === "solid").length;
+  const notCounted = lines.filter((l) => l.included && (l.selfLinked || l.confidence === "thin" || l.confidence === "unpriced")).length;
   const code = statement.wallet.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 
   return (
@@ -152,9 +155,14 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
             </p>
           </div>
           <p className="total-note">
-            From {counted} {counted === 1 ? "payment" : "payments"} sent by other people, each valued at the price on the day it arrived.
-            {notCounted > 0 && ` ${notCounted} more ${notCounted === 1 ? "was" : "were"} received but not counted, because the price was not dependable.`}
+            From {counted} {counted === 1 ? "payment" : "payments"} in well-known coins, sent by other people, each valued at the price on the day it arrived.
+            {notCounted > 0 && ` ${notCounted} more ${notCounted === 1 ? "was" : "were"} received but not counted.`}
           </p>
+          {totals.marketMinor > 0 && (
+            <p className="also">
+              <strong>Plus {money(totals.marketMinor, currency)}</strong> in smaller tokens, priced from live markets and kept as a separate figure.
+            </p>
+          )}
 
           <dl className="stats">
             <div>
@@ -236,6 +244,14 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
               <span>A well-known coin, or a token that traded enough that day for this payment to be sold at this price.</span>
             </li>
             <li>
+              <span className="pill market">{TAG.market}</span>
+              <span>A token that is not a listed coin but traded well that day. It is priced and shown, but never added to the headline, because anyone can create a token.</span>
+            </li>
+            <li>
+              <span className="pill linked">Not counted: your own money</span>
+              <span>The wallet also paid this sender in the same period, so it is treated as money going round in a circle.</span>
+            </li>
+            <li>
               <span className="pill thin">{TAG.thin}</span>
               <span>Too little of this token was trading to trust the price. Shown for the record, never added to the total.</span>
             </li>
@@ -246,6 +262,8 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
           </ul>
         </section>
       </div>
+
+      <ProvePanel statement={statement} />
 
       <footer className="sheet-foot">
         <p className="mrz" aria-hidden="true">

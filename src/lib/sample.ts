@@ -53,6 +53,7 @@ const pay = (n: number, iso: string, mint: string, whole: number, decimals: numb
 const A = "Sample client A";
 const B = "Sample bounty board";
 const C = "Sample DAO treasury";
+const D = "Sample second wallet";
 
 const payments: Payment[] = [
   pay(1, "2026-06-03T10:12:00Z", USDC, 1200, 6, A),
@@ -67,6 +68,8 @@ const payments: Payment[] = [
   pay(10, "2026-10-23T16:33:00Z", SOL_MINT, 4, 9, B),
   pay(11, "2026-11-03T09:20:00Z", USDC, 1350, 6, A),
   pay(12, "2026-11-18T14:10:00Z", BUILD, 4500, 6, C),
+  // The sample owner also sent money to D, so this one is recognised as their own money coming back.
+  pay(13, "2026-11-24T12:00:00Z", USDC, 900, 6, D),
 ];
 
 export function sampleStatement(excluded: string[] = []): Promise<Statement> {
@@ -77,6 +80,7 @@ export function sampleStatement(excluded: string[] = []): Promise<Statement> {
     payments,
     book,
     excluded,
+    paidOut: [D],
     sample: true,
     warnings: ["Sample data: these payments and prices are invented to show how a statement looks."],
   });

@@ -75,7 +75,7 @@ export default function Home() {
     if (id === "paste") goMake();
     else if (id === "price") shown ? scrollToId("result") : void load("sample=1", "result");
     else if (id === "pick") shown ? scrollToId("payments") : void load("sample=1", "payments");
-    else scrollToId("hand");
+    else shown ? scrollToId("prove") : void load("sample=1", "prove");
   }
 
   return (
@@ -260,8 +260,8 @@ export default function Home() {
             <Reveal className="hand-copy" delay={120}>
               <p className="caption">Prove</p>
               <h2>Hand it to whoever is asking.</h2>
-              <p>A landlord, a bank officer or a visa desk should not need to understand crypto. They get one page, in their currency, with a code that changes if a single figure is edited.</p>
-              <p className="soon-note">Coming next: confirm the wallet is yours, and a link they can open to check the statement for themselves.</p>
+              <p>A landlord, a bank officer or a visa desk should not need to understand crypto. They get one page, in their currency, and a check that catches it if a single figure is edited.</p>
+              <p className="soon-note">Press key 4 on any statement to stamp it on Solana and get a link. Whoever opens the link sees four plain checks and a verdict. They need no wallet and no account.</p>
             </Reveal>
           </div>
         </section>
