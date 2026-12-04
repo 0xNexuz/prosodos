@@ -5,7 +5,7 @@ import { checkRate, coinGecko, devnetRpc, failure, mainnetRpc } from "@/lib/serv
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const USDC = "EPjFWdd5AufqSSqeM1qN81xWxsRjXPdQCa5XQpxSWPyy";
+const USDC = "EPjFWdd5AufqSSqeM1qN81xWxsRjXPdQCa5XQpxSWEGGkZwyTDt1v";
 
 type Probe = { ok: boolean; detail: string };
 const probe = async (fn: () => Promise<string>): Promise<Probe> => {
