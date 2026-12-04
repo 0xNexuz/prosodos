@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { base58Decode } from "@/lib/base58";
 import { memoText, ownershipMessage } from "@/lib/proof";
-import { stamp } from "@/lib/server/anchor";
+import { seal, stamp, stampNetwork } from "@/lib/server/anchor";
 import { checkRate, computeStatement, failure, parseQuery, sampleStatement, UserError } from "@/lib/server/compute";
 import { verifyDetached } from "@/lib/server/ed25519";
 import { withExclusions } from "@/lib/statement";
@@ -38,7 +38,8 @@ export async function POST(req: Request) {
 
     if (body.sample) {
       const statement = await sampleStatement(excluded);
-      return NextResponse.json({ statement, tx: await stamp(memoText(statement)) });
+      const memo = memoText(statement);
+      return NextResponse.json({ statement, tx: await stamp(memo), seal: seal(memo), network: stampNetwork() });
     }
 
     const query = parseQuery(body);
@@ -52,7 +53,8 @@ export async function POST(req: Request) {
     const message = new TextEncoder().encode(ownershipMessage(query.wallet, statement.fingerprint));
     if (!sig || !pub || !verifyDetached(pub, message, sig)) throw new UserError("That signature does not belong to this wallet, so the statement was not stamped.", 403);
 
-    return NextResponse.json({ statement, tx: await stamp(memoText(statement)), ownerSig: body.ownerSig });
+    const memo = memoText(statement);
+    return NextResponse.json({ statement, tx: await stamp(memo), seal: seal(memo), network: stampNetwork(), ownerSig: body.ownerSig });
   } catch (err) {
     const f = failure(err, "stamp");
     return NextResponse.json({ error: f.message }, { status: f.status });

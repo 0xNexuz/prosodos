@@ -94,6 +94,11 @@ Keep this file concise and evidence-based. Update current state in place, append
 | 2026-12-04 | Forgery attempts sent straight to `/api/verify`: edited line; self-consistent fake with recomputed totals and fingerprint; sample relabelled as real; missing stamp | Local | All four returned "problem" | The self-consistent fake passes the document check and fails the stamp check, as designed |
 | 2026-12-04 | `GET https://prosodos.vercel.app/api/health` | Production | CoinGecko token lookup OK (SOL, coin id wrapped-solana, top pool present); NGN history OK (1 USDC = 1,355 NGN); pool candles OK; devnet reachable; **`SOLANA_RPC_URL` points at devnet, must be mainnet**; stamping address `9xdozesanVJarwJUzeQWmC5scb6SeveACwVsoqXtt6jB` holds 0 test SOL | First real evidence of the CoinGecko integration |
 
+| 2026-12-04 | `GET /api/health` after owner fixed the RPC | Production | All green: Solana mainnet; devnet; stamping address holds 5 test SOL; CoinGecko token, history and pool calls OK | |
+| 2026-12-04 | `GET /api/statement` for an address with no mainnet payments | Production | 200, empty statement | Mainnet read path runs; real payments still untested |
+| 2026-12-04 | `vitest` 50/50 (adds payer tracing, payer judgement, offline seal) | Cloud workspace | Pass | |
+| 2026-12-04 | Network-wipe drill against the local stand-in: stamp, wipe the network, verify | Local | With seal: still passes, says the public copy could not be read. Without seal, with an edited figure, or with a made-up seal: "problem" | SIMULATED network |
+
 ### Integration and Evidence Status
 
 - **Real integrations verified:** CoinGecko (three endpoints, live key, real responses).
@@ -130,6 +135,9 @@ Keep this file concise and evidence-based. Update current state in place, append
 - **M1:** statement cache added (10 min, per instance); limiter still in-memory. Long wallets can still hit the 60s limit.
 - **M2:** unchanged, but it now only affects the separate "smaller tokens" figure, not the headline.
 - **M3:** unchanged. **L1** ticker fixed; list still not validated. **L3** headers added. **L4** README partly updated.
+- **Limits worked on 2026-12-04 (owner request):**
+  - *Money round a circle through a middle wallet:* each payer wallet is now profiled (one RPC call; up to three more for short-lived wallets). A payer funded by this wallet, or by a wallet this wallet paid, is never counted. A payer created under 30 days before paying is counted but flagged, on the statement and to the checker. Residual: chains longer than one middle wallet, wallets aged in advance, and payers beyond the first 12 are not caught. UNVERIFIED on live data.
+  - *Stamp on a test network:* every stamp now also carries Prosodos's own signature (a seal) inside the link, checkable with no network. `STAMP_NETWORK=mainnet` switches to permanent stamps once the stamping address holds real SOL; not switched on (needs owner funds).
 - **Design decisions:** (1) the server never stamps figures sent by a browser; it rebuilds the statement and stamps only if it matches what the owner signed. (2) The share link carries the whole statement in its fragment, so nothing about a person is stored server-side. (3) The devnet stamping key is derived from a server secret so no key is ever pasted or stored in a file.
 
 ## Next Action

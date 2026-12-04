@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { base58Decode } from "@/lib/base58";
-import { ownershipMessage } from "@/lib/proof";
-import { readStamp } from "@/lib/server/anchor";
+import { memoText, networkLabel, ownershipMessage, type StampNetwork } from "@/lib/proof";
+import { readStamp, sealIsValid } from "@/lib/server/anchor";
 import { checkRate, failure, mainnetRpc, UserError } from "@/lib/server/compute";
 import { verifyDetached } from "@/lib/server/ed25519";
 import { extractIncoming, type ParsedTx } from "@/lib/solana/incoming";
@@ -31,7 +31,7 @@ function looksLikeStatement(s: unknown): s is Statement {
 export async function POST(req: Request) {
   try {
     checkRate(req, "light");
-    const body = (await req.json().catch(() => null)) as { statement?: unknown; tx?: unknown; ownerSig?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as { statement?: unknown; tx?: unknown; ownerSig?: unknown; seal?: unknown; network?: unknown } | null;
     if (!body || !looksLikeStatement(body.statement)) throw new UserError("This link does not contain a statement.");
     const s = body.statement;
     const tx = typeof body.tx === "string" ? body.tx : "";
@@ -48,18 +48,23 @@ export async function POST(req: Request) {
           ? { ok: false, detail: "The total does not equal the sum of the payments listed." }
           : { ok: true, detail: "The figures are exactly as they were when the statement was made, and the total adds up." };
 
-    // 2. stamp
+    // 2. stamp: the public record on Solana, backed by Prosodos's own signature that needs no network.
     let stamp: Check;
     let stampedAt: number | null = null;
-    const record = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(tx) ? await readStamp(tx).catch(() => undefined) : null;
-    if (record === undefined) stamp = { ok: null, detail: "The Solana test network could not be reached to read the stamp. Try again shortly." };
-    else if (!record) stamp = { ok: false, detail: "No Prosodos stamp was found for this statement." };
-    else if (!record.byProsodos) stamp = { ok: false, detail: "A stamp exists, but it was not made by Prosodos." };
-    else if (record.fingerprint !== recomputed || record.wallet !== s.wallet) stamp = { ok: false, detail: "The stamp on Solana is for different figures than the ones shown here." };
-    else {
+    const network: StampNetwork = body.network === "mainnet" ? "mainnet" : "devnet";
+    const where = networkLabel(network);
+    const sealed = typeof body.seal === "string" && sealIsValid(memoText({ wallet: s.wallet, fingerprint: recomputed, sample: s.sample }), body.seal);
+    const record = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(tx) ? await readStamp(tx, network).catch(() => undefined) : null;
+    if (record && record.byProsodos && record.fingerprint === recomputed && record.wallet === s.wallet) {
       stampedAt = record.stampedAt;
-      stamp = { ok: true, detail: "Prosodos worked out these exact figures from Solana and CoinGecko data, and recorded them on Solana (test network)." };
-    }
+      stamp = { ok: true, detail: `Prosodos worked out these exact figures from Solana and CoinGecko data, and recorded them on the ${where}.` };
+    } else if (record && !record.byProsodos) stamp = { ok: false, detail: "A stamp exists, but it was not made by Prosodos." };
+    else if (record) stamp = { ok: false, detail: "The stamp on Solana is for different figures than the ones shown here." };
+    else if (sealed) {
+      // No public record could be read, but only Prosodos can produce this signature for these exact figures.
+      stamp = { ok: true, detail: `Prosodos signed for these exact figures. The public copy on the ${where} could not be read just now${network === "devnet" ? " (test networks are cleared from time to time)" : ""}, but the signature itself is genuine.` };
+    } else if (record === undefined) stamp = { ok: null, detail: `The ${where} could not be reached to read the stamp. Try again shortly.` };
+    else stamp = { ok: false, detail: "No Prosodos stamp was found for this statement." };
 
     // 3. owner
     let owner: Check;
@@ -101,11 +106,16 @@ export async function POST(req: Request) {
       payments = unreachable && found < sample.length ? { ok: null, detail: `Solana could not be fully reached. ${of} payments were confirmed so far.` } : found === sample.length ? { ok: true, detail: `${of} payments were found on Solana with exactly these amounts${partial}.` } : { ok: false, detail: `Only ${of} payments could be found on Solana with these amounts${partial}.` };
     }
 
-    const checks = { document, stamp, owner, payments };
+    // 5. payers: not pass or fail, but something a careful reader should know.
+    const headline = counted.filter((l) => l.confidence === "solid");
+    const fresh = headline.filter((l) => l.payerNew).length;
+    const payers: Check = s.sample && fresh === 0 ? { ok: null, detail: "Sample payers are invented." } : fresh === 0 ? { ok: true, detail: "None of the counted payments came from a wallet created shortly before it paid, and none came from a wallet this person funded." } : { ok: null, detail: `${fresh} of ${headline.length} counted payments came from a payer wallet created less than 30 days before it paid. That can be a new client. It is worth asking who they are.` };
+
+    const checks = { document, stamp, owner, payments, payers };
     const anyFail = Object.values(checks).some((c) => c.ok === false);
-    const incomplete = stamp.ok === null || payments.ok === null && !s.sample;
+    const incomplete = stamp.ok === null || (payments.ok === null && !s.sample && counted.length > 0);
     const verdict = anyFail ? "problem" : incomplete ? "incomplete" : s.sample ? "sample" : "genuine";
-    return NextResponse.json({ verdict, checks, stampedAt, fingerprint: recomputed });
+    return NextResponse.json({ verdict, checks, stampedAt, network, fingerprint: recomputed });
   } catch (err) {
     const f = failure(err, "verify");
     return NextResponse.json({ error: f.message }, { status: f.status });

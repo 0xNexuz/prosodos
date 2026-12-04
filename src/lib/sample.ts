@@ -54,6 +54,7 @@ const A = "Sample client A";
 const B = "Sample bounty board";
 const C = "Sample DAO treasury";
 const D = "Sample second wallet";
+const E = "Sample new client";
 
 const payments: Payment[] = [
   pay(1, "2026-06-03T10:12:00Z", USDC, 1200, 6, A),
@@ -65,7 +66,7 @@ const payments: Payment[] = [
   pay(7, "2026-09-02T08:47:00Z", USDC, 1350, 6, A),
   pay(8, "2026-09-16T20:15:00Z", SPAM, 1000000, 6, "Sample airdrop sender"),
   pay(9, "2026-10-05T10:01:00Z", USDC, 1350, 6, A),
-  pay(10, "2026-10-23T16:33:00Z", SOL_MINT, 4, 9, B),
+  pay(10, "2026-10-23T16:33:00Z", SOL_MINT, 4, 9, E),
   pay(11, "2026-11-03T09:20:00Z", USDC, 1350, 6, A),
   pay(12, "2026-11-18T14:10:00Z", BUILD, 4500, 6, C),
   // The sample owner also sent money to D, so this one is recognised as their own money coming back.
@@ -81,6 +82,7 @@ export function sampleStatement(excluded: string[] = []): Promise<Statement> {
     book,
     excluded,
     paidOut: [D],
+    newPayers: [E],
     sample: true,
     warnings: ["Sample data: these payments and prices are invented to show how a statement looks."],
   });

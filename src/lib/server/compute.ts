@@ -4,6 +4,7 @@ import { buildPriceBook } from "../pricing";
 import { RateLimiter } from "../ratelimit";
 import { sampleStatement } from "../sample";
 import { collectIncoming } from "../solana/incoming";
+import { judgePayers, profilePayers } from "../solana/payers";
 import { SolanaRpc } from "../solana/rpc";
 import { buildStatement } from "../statement";
 import type { Statement } from "../types";
@@ -52,6 +53,19 @@ export function coinGecko(): CoinGecko {
   return new CoinGecko({ apiKey, plan: process.env.COINGECKO_API_PLAN === "demo" ? "demo" : "pro" });
 }
 
+let supported: { at: number; list: Set<string> } | null = null;
+/** Refuse a currency CoinGecko has no prices in, with a plain message, before any work is done. */
+async function assertCurrency(cg: CoinGecko, currency: string): Promise<void> {
+  if (!supported || Date.now() - supported.at > 6 * 3_600_000) {
+    try {
+      supported = { at: Date.now(), list: new Set(await cg.get<string[]>("/simple/supported_vs_currencies")) };
+    } catch {
+      return; // If the list cannot be read, carry on and let pricing report any gap.
+    }
+  }
+  if (supported.list.size > 0 && !supported.list.has(currency)) throw new UserError(`Prices are not available in ${currency.toUpperCase()} yet. Please choose another currency.`);
+}
+
 /**
  * Per-visitor limits (best effort, per running instance). Building or stamping a
  * statement costs many upstream calls, so it gets a small allowance. Checking a
@@ -78,6 +92,7 @@ export async function computeStatement(q: StatementQuery): Promise<Statement> {
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.statement;
 
   const cg = coinGecko();
+  await assertCurrency(cg, q.currency);
   const fromTs = Date.parse(`${q.from}T00:00:00Z`) / 1000;
   const toTs = Date.parse(`${q.to}T23:59:59Z`) / 1000;
   const collected = await collectIncoming(mainnetRpc(), q.wallet, fromTs, toTs);
@@ -85,7 +100,22 @@ export async function computeStatement(q: StatementQuery): Promise<Statement> {
   const { book, warnings } = await buildPriceBook(cg, received.map((p) => p.mint), fromTs, toTs, q.currency);
   if (collected.truncated) warnings.push("This wallet is very active, so only its most recent activity in the period was read. Choose a shorter period for a complete statement.");
 
-  const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period: { from: q.from, to: q.to }, payments: received, book, paidOut: collected.paidOut, warnings });
+  // Who is paying? Biggest payers first, so the check covers the most money.
+  const firstPaid = new Map<string, number>();
+  const volume = new Map<string, number>();
+  for (const p of received) {
+    if (!p.sender) continue;
+    firstPaid.set(p.sender, Math.min(firstPaid.get(p.sender) ?? Infinity, p.blockTime));
+    volume.set(p.sender, (volume.get(p.sender) ?? 0) + 1);
+  }
+  const payers = [...firstPaid.keys()].sort((a, b) => (volume.get(b) ?? 0) - (volume.get(a) ?? 0));
+  const { profiles, skipped } = await profilePayers(mainnetRpc(), payers);
+  const judged = judgePayers(profiles, firstPaid, new Set([q.wallet, ...collected.paidOut]));
+  const linked = new Set([...collected.paidOut, ...judged.linked]);
+  const newPayers = judged.newPayers;
+  if (skipped > 0) warnings.push(`${skipped} of ${payers.length} payer wallets could not be looked into, so their payments are shown without a payer check.`);
+
+  const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period: { from: q.from, to: q.to }, payments: received, book, paidOut: [...linked], newPayers, warnings });
   cache.set(key, { at: Date.now(), statement });
   if (cache.size > 200) cache.delete(cache.keys().next().value!);
   return statement;

@@ -312,6 +312,8 @@ h2 { font-size: clamp(2rem, 5vw, 3.4rem); max-width: 18ch; }
 
 /* ---------- prove panel + verify page ---------- */
 .also { margin: 10px 0 0; padding: 8px 12px; border-left: 4px solid var(--slate); background: rgba(70, 86, 107, 0.09); font-size: 0.9375rem; max-width: 52ch; }
+.also.caution { border-left-color: var(--rust); background: rgba(166, 83, 43, 0.09); }
+.chip { font-style: normal; font-family: var(--mono); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--rust); border: 1.5px solid currentColor; border-radius: 3px; padding: 0 5px; margin-left: 6px; white-space: nowrap; }
 .prove { padding: 20px 18px 24px; border-top: 2px solid var(--ink); background: var(--sheet); }
 @media (min-width: 980px) { .prove { padding: 24px 26px 28px; } }
 .prove-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }

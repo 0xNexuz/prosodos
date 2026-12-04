@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { base58Encode } from "@/lib/base58";
-import { explorerTx, ownershipMessage } from "@/lib/proof";
+import { explorerTx, networkLabel, ownershipMessage, type StampNetwork } from "@/lib/proof";
 import { pack } from "@/lib/share";
 import type { Statement } from "@/lib/types";
 
@@ -19,7 +19,7 @@ function findWallet(): InjectedWallet | null {
   return w.phantom?.solana ?? w.solflare ?? backpack ?? w.solana ?? null;
 }
 
-type Done = { link: string; tx: string };
+type Done = { link: string; tx: string; network: StampNetwork };
 
 /** Step 4. Stamp the statement on Solana and get a link anyone can check. */
 export function ProvePanel({ statement }: { statement: Statement }) {
@@ -54,8 +54,9 @@ export function ProvePanel({ statement }: { statement: Statement }) {
       const res = await fetch("/api/stamp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "The statement could not be stamped. Please try again.");
-      const packed = await pack({ statement: body.statement as Statement, tx: body.tx as string, ownerSig: body.ownerSig as string | undefined });
-      setDone({ link: `${window.location.origin}/verify#${packed}`, tx: body.tx as string });
+      const network = (body.network === "mainnet" ? "mainnet" : "devnet") as StampNetwork;
+      const packed = await pack({ statement: body.statement as Statement, tx: body.tx as string, network, seal: body.seal as string | undefined, ownerSig: body.ownerSig as string | undefined });
+      setDone({ link: `${window.location.origin}/verify#${packed}`, tx: body.tx as string, network });
     } catch (e) {
       const m = e instanceof Error ? e.message : "";
       setError(/reject|denied|cancel/i.test(m) ? "You cancelled the request in your wallet. Nothing was stamped." : m || "The statement could not be stamped. Please try again.");
@@ -113,10 +114,10 @@ export function ProvePanel({ statement }: { statement: Statement }) {
             </a>
           </div>
           <p className="prove-small">
-            <a href={explorerTx(done.tx)} target="_blank" rel="noreferrer">
-              See the stamp on Solana
-            </a>{" "}
-            (test network). <button type="button" className="link-btn inline" onClick={() => window.print()}>Print or save as PDF</button>
+            <a href={explorerTx(done.tx, done.network)} target="_blank" rel="noreferrer">
+              See the stamp on the {networkLabel(done.network)}
+            </a>
+            . <button type="button" className="link-btn inline" onClick={() => window.print()}>Print or save as PDF</button>
           </p>
         </div>
       )}

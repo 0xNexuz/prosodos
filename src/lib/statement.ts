@@ -59,8 +59,10 @@ export interface BuildInput {
   book: PriceBook;
   /** Line ids the user chose to leave out. */
   excluded?: string[];
-  /** Addresses this wallet sent funds to in the period. Payments from them are not counted. */
+  /** Senders this wallet paid or funded, directly or through a wallet it paid. Payments from them are not counted. */
   paidOut?: string[];
+  /** Senders whose wallet was created shortly before paying. */
+  newPayers?: string[];
   warnings?: string[];
   sample?: boolean;
 }
@@ -86,6 +88,7 @@ export function statementBody(s: Omit<Statement, "fingerprint">) {
       source: l.source,
       included: l.included,
       selfLinked: l.selfLinked,
+      payerNew: l.payerNew,
     })),
   };
 }
@@ -121,7 +124,7 @@ export function summarize(lines: StatementLine[], period: Statement["period"]): 
   const months = [...byMonth.values()];
 
   return {
-    totals: { verifiedMinor, marketMinor, thinMinor, unpricedCount, linkedCount },
+    totals: { verifiedMinor, marketMinor, thinMinor, unpricedCount, linkedCount, newPayerMinor: sum(counted.filter((l) => l.payerNew)) },
     months,
     stability: {
       monthsInPeriod: months.length,
@@ -140,6 +143,7 @@ export function summarize(lines: StatementLine[], period: Statement["period"]): 
 export async function buildStatement(input: BuildInput): Promise<Statement> {
   const excluded = new Set(input.excluded ?? []);
   const paidOut = new Set(input.paidOut ?? []);
+  const newPayers = new Set(input.newPayers ?? []);
   const lines: StatementLine[] = [];
 
   for (const p of input.payments) {
@@ -172,6 +176,7 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
       source: quote?.source ?? null,
       included: !excluded.has(id),
       selfLinked: p.sender != null && paidOut.has(p.sender),
+      payerNew: p.sender != null && newPayers.has(p.sender),
     });
   }
 

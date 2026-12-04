@@ -9,4 +9,9 @@ export function parseMemo(text: string): { kind: "sample" | "owner"; wallet: str
   return m ? { kind: m[1] as "sample" | "owner", wallet: m[2]!, fingerprint: m[3]! } : null;
 }
 
-export const explorerTx = (signature: string) => `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
+export type StampNetwork = "devnet" | "mainnet";
+
+export const explorerTx = (signature: string, network: StampNetwork = "devnet") => `https://explorer.solana.com/tx/${signature}${network === "devnet" ? "?cluster=devnet" : ""}`;
+
+/** Words for people: which network the public record sits on. */
+export const networkLabel = (network: StampNetwork = "devnet") => (network === "mainnet" ? "Solana" : "Solana test network");

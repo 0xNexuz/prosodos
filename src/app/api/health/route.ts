@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { anchorAddress, anchorBalanceSol } from "@/lib/server/anchor";
+import { anchorAddress, anchorBalanceSol, stampNetwork } from "@/lib/server/anchor";
 import { checkRate, coinGecko, devnetRpc, failure, mainnetRpc } from "@/lib/server/compute";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
     };
     const solana = await probe(() => which(mainnetRpc(), "mainnet"));
     const devnet = await probe(() => which(devnetRpc(), "devnet"));
-    const stamping = await probe(async () => `${anchorAddress()} holds ${await anchorBalanceSol()} test SOL`);
+    const stamping = await probe(async () => `${anchorAddress()} holds ${await anchorBalanceSol()} SOL on ${stampNetwork()}`);
 
     const token = await probe(async () => {
       const r = await coinGecko().get<{ data?: { attributes?: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } }[] }>(`/onchain/networks/solana/tokens/multi/${USDC}`, { include: "top_pools" });
@@ -64,6 +64,13 @@ export async function GET(req: Request) {
       if (!r.data?.attributes) throw new Error("no token in response");
       return `symbol=${String(a.symbol)} coingecko_coin_id=${String(a.coingecko_coin_id)} top_pool=${topPool ? "present" : "missing"}`;
     });
+    const currencies = await probe(async () => {
+      const list = await coinGecko().get<string[]>("/simple/supported_vs_currencies");
+      const want = ["ngn", "usd", "eur", "gbp", "php", "myr", "try", "idr", "pkr", "mxn", "ars", "aed", "inr", "brl", "zar", "cad", "aud"];
+      const missing = want.filter((c) => !list.includes(c));
+      if (missing.length) throw new Error(`not supported by CoinGecko: ${missing.join(", ")}`);
+      return `all ${want.length} currencies offered in the form are supported (${list.length} available in total)`;
+    });
     const history = await probe(async () => {
       const r = await coinGecko().get<{ prices?: [number, number][] }>("/coins/usd-coin/market_chart/range", { vs_currency: "ngn", from: now - 5 * day, to: now, interval: "daily" });
       const p = r.prices ?? [];
@@ -78,7 +85,7 @@ export async function GET(req: Request) {
       return `${c.length} daily candles; latest close ${Number(c[0]![4]).toFixed(4)} USD, volume ${Math.round(Number(c[0]![5]))} USD`;
     });
 
-    const body = { checkedAt: new Date().toISOString(), solana, devnet, stamping, coingecko: { token, single, history, pool } };
+    const body = { checkedAt: new Date().toISOString(), solana, devnet, stamping, coingecko: { token, single, currencies, history, pool } };
     last = { at: Date.now(), body };
     return NextResponse.json(body);
   } catch (err) {

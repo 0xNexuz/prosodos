@@ -3,18 +3,19 @@
 import { Logo } from "@/components/Logo";
 import { useEffect, useState } from "react";
 import { longDate, money, shortAddress, tokenAmount } from "@/lib/format";
-import { explorerTx } from "@/lib/proof";
+import { explorerTx, networkLabel } from "@/lib/proof";
 import { unpack, type Shared } from "@/lib/share";
 import type { Statement } from "@/lib/types";
 
 type Check = { ok: boolean | null; detail: string };
-type Result = { verdict: "genuine" | "sample" | "problem" | "incomplete"; checks: Record<"document" | "stamp" | "owner" | "payments", Check>; stampedAt: number | null };
+type Result = { verdict: "genuine" | "sample" | "problem" | "incomplete"; checks: Record<"document" | "stamp" | "owner" | "payments" | "payers", Check>; stampedAt: number | null };
 
 const TITLES: Record<keyof Result["checks"], string> = {
   document: "Nothing has been changed",
   stamp: "Stamped on Solana by Prosodos",
   owner: "Shared by the wallet's owner",
   payments: "Payments found on Solana",
+  payers: "Who paid",
 };
 
 const VERDICT: Record<Result["verdict"], { word: string; line: string; tone: string }> = {
@@ -135,10 +136,10 @@ export default function VerifyPage() {
             {result.stampedAt && shared && (
               <p className="prove-small">
                 Stamped {new Date(result.stampedAt * 1000).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" })}.{" "}
-                <a href={explorerTx(shared.tx)} target="_blank" rel="noreferrer">
-                  See the stamp on Solana
-                </a>{" "}
-                (test network).
+                <a href={explorerTx(shared.tx, shared.network)} target="_blank" rel="noreferrer">
+                  See the stamp on the {networkLabel(shared.network)}
+                </a>
+                .
               </p>
             )}
           </section>
@@ -187,6 +188,7 @@ export default function VerifyPage() {
                         <span className="line-value">{money(l.valueMinor, s.currency)}</span>
                         <span className="line-sub">
                           {longDate(l.receivedAt)} · from {shortAddress(l.sender)}
+                          {l.payerNew && <em className="chip"> New payer wallet</em>}
                         </span>
                       </div>
                     </li>

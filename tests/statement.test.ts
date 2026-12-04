@@ -61,7 +61,7 @@ describe("buildStatement", () => {
   it("counts only listed coins from other people inside the period", async () => {
     const s = await buildStatement(input);
     expect(s.lines.map((l) => l.signature)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
-    expect(s.totals).toEqual({ verifiedMinor: 300_000_000, marketMinor: 150_000_000, thinMinor: 13_500_000_000, unpricedCount: 1, linkedCount: 0 });
+    expect(s.totals).toEqual({ verifiedMinor: 300_000_000, marketMinor: 150_000_000, thinMinor: 13_500_000_000, unpricedCount: 1, linkedCount: 0, newPayerMinor: 0 });
     expect(s.currency).toBe("NGN");
   });
 
@@ -89,6 +89,14 @@ describe("buildStatement", () => {
     const s = await buildStatement({ ...input, book: staged, payments: [p("x", "2026-10-10T00:00:00Z", "FAKE", "10000000000", "received", "Other")] });
     expect(s.totals.verifiedMinor).toBe(0);
     expect(s.totals.marketMinor).toBe(1_500_000_000);
+  });
+
+  it("points out money from a newly created payer wallet without removing it", async () => {
+    const plain = await buildStatement(input);
+    const s = await buildStatement({ ...input, newPayers: ["ClientA"] });
+    expect(s.totals.verifiedMinor).toBe(plain.totals.verifiedMinor);
+    expect(s.totals.newPayerMinor).toBe(300_000_000);
+    expect(s.fingerprint).not.toBe(plain.fingerprint);
   });
 
   it("does not count money from a sender the wallet itself paid", async () => {
@@ -124,6 +132,7 @@ describe("sample statement", () => {
     expect(new Set(s.lines.map((l) => l.confidence))).toEqual(new Set(["solid", "market", "thin", "unpriced"]));
     expect(s.totals.linkedCount).toBe(1);
     expect(s.totals.verifiedMinor).toBe(1_285_950_000);
+    expect(s.totals.newPayerMinor).toBe(85_200_000);
     expect(s.stability.monthsWithIncome).toBe(6);
   });
 });

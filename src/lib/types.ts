@@ -83,8 +83,10 @@ export interface StatementLine {
   source: PriceQuote["source"] | null;
   /** False when the user chose to leave this payment out. */
   included: boolean;
-  /** True when the wallet itself sent funds to this sender in the same period, so it is not counted. */
+  /** True when this sender was paid or funded by the wallet itself, directly or through a wallet it paid. Never counted. */
   selfLinked: boolean;
+  /** True when the sender's wallet was first used less than 30 days before it paid. Counted, but pointed out. */
+  payerNew: boolean;
 }
 
 export interface MonthTotal {
@@ -109,6 +111,8 @@ export interface Statement {
     marketMinor: number;
     /** Payments left out because the wallet also paid that sender. */
     linkedCount: number;
+    /** How much of the headline came from recently created payer wallets. */
+    newPayerMinor: number;
     /** Sum of included lines priced from thin markets. Shown, never added in. */
     thinMinor: number;
     unpricedCount: number;

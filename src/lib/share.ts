@@ -3,8 +3,16 @@ import type { Statement } from "./types";
 /** Everything a checker needs, carried inside the link itself. Nothing is stored on a server. */
 export interface Shared {
   statement: Statement;
-  /** Signature of the devnet transaction that stamped the fingerprint. */
+  /** Signature of the Solana transaction that stamped the fingerprint. */
   tx: string;
+  /** Which network holds that transaction. */
+  network?: "devnet" | "mainnet";
+  /**
+   * Prosodos's own signature over the stamp text (base58). It can be checked
+   * without any network, so the statement still checks out if the public
+   * record is ever lost, for example when a test network is cleared.
+   */
+  seal?: string;
   /** The owner's signature over the ownership message (base58), absent for the sample. */
   ownerSig?: string;
 }

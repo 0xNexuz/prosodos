@@ -69,13 +69,15 @@ function Line({ line, currency, sample, index, onToggle }: { line: StatementLine
           <span className={`line-value${line.included && !line.selfLinked && line.confidence === "solid" ? "" : " muted"}`}>{money(line.valueMinor, currency)}</span>
           <span className="line-sub">
             {day} · from {shortAddress(line.sender)}
+            {line.payerNew && !line.selfLinked && <em className="chip"> New payer wallet</em>}
           </span>
           <span className={`pill ${line.selfLinked ? "linked" : line.confidence}`}>{!line.included ? "Left out by you" : line.selfLinked ? "Not counted: your own money" : TAG[line.confidence]}</span>
         </div>
       </div>
       <details>
         <summary>Why this value?</summary>
-        {line.selfLinked && <p>This wallet also sent money to this sender in the same period, so this looks like your own money coming back. It is never counted.</p>}
+        {line.selfLinked && <p>This sender was paid or funded by your own wallet, directly or through a wallet you paid, so this looks like your own money coming back. It is never counted.</p>}
+        {line.payerNew && !line.selfLinked && <p>The wallet that paid this was first used less than 30 days before it paid you. It is counted, and anyone checking the statement is told, so be ready to say who this payer is.</p>}
         <p>{line.note}</p>
         <p>Price source: {sourceText(line)}</p>
         {line.unitPrice != null && (
@@ -158,6 +160,11 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
             From {counted} {counted === 1 ? "payment" : "payments"} in well-known coins, sent by other people, each valued at the price on the day it arrived.
             {notCounted > 0 && ` ${notCounted} more ${notCounted === 1 ? "was" : "were"} received but not counted.`}
           </p>
+          {totals.newPayerMinor > 0 && (
+            <p className="also caution">
+              <strong>{money(totals.newPayerMinor, currency)}</strong> of this came from payer wallets created shortly before they paid. Checkers are told.
+            </p>
+          )}
           {totals.marketMinor > 0 && (
             <p className="also">
               <strong>Plus {money(totals.marketMinor, currency)}</strong> in smaller tokens, priced from live markets and kept as a separate figure.
@@ -249,7 +256,7 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
             </li>
             <li>
               <span className="pill linked">Not counted: your own money</span>
-              <span>The wallet also paid this sender in the same period, so it is treated as money going round in a circle.</span>
+              <span>The sender was paid or funded by this wallet, directly or through a wallet it paid, so it is treated as money going round in a circle.</span>
             </li>
             <li>
               <span className="pill thin">{TAG.thin}</span>

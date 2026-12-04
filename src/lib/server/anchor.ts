@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { base58Decode, base58Encode } from "../base58";
-import { parseMemo } from "../proof";
+import { parseMemo, type StampNetwork } from "../proof";
 import { memoMessage, signedTransaction } from "../solana/memo";
-import { devnetRpc, UserError } from "./compute";
-import { publicKeyFromSeed, signDetached } from "./ed25519";
+import { devnetRpc, mainnetRpc, UserError } from "./compute";
+import { publicKeyFromSeed, signDetached, verifyDetached } from "./ed25519";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -25,19 +25,36 @@ function seed(): Uint8Array {
 
 export const anchorAddress = (): string => base58Encode(publicKeyFromSeed(seed()));
 
+/**
+ * Where stamps are written. Devnet by default, where fees are free. Setting
+ * STAMP_NETWORK=mainnet writes permanent stamps instead; the stamping address
+ * must then hold a little real SOL (each stamp costs a fraction of a cent).
+ */
+export const stampNetwork = (): StampNetwork => (process.env.STAMP_NETWORK === "mainnet" ? "mainnet" : "devnet");
+const rpcFor = (network: StampNetwork) => (network === "mainnet" ? mainnetRpc() : devnetRpc());
+
+/** Prosodos's signature over the stamp text. Checkable offline, with no network at all. */
+export const seal = (memo: string): string => base58Encode(signDetached(seed(), new TextEncoder().encode(memo)));
+export function sealIsValid(memo: string, sealB58: string): boolean {
+  const sig = base58Decode(sealB58);
+  return !!sig && verifyDetached(publicKeyFromSeed(seed()), new TextEncoder().encode(memo), sig);
+}
+
 export async function anchorBalanceSol(): Promise<number> {
-  const res = await devnetRpc().call<{ value: number }>("getBalance", [anchorAddress(), { commitment: "confirmed" }]);
+  const res = await rpcFor(stampNetwork()).call<{ value: number }>("getBalance", [anchorAddress(), { commitment: "confirmed" }]);
   return res.value / 1e9;
 }
 
-/** Write `memo` to Solana devnet and wait until the network confirms it. Returns the transaction signature. */
+/** Write `memo` to Solana and wait until the network confirms it. Returns the transaction signature. */
 export async function stamp(memo: string): Promise<string> {
-  const rpc = devnetRpc();
+  const network = stampNetwork();
+  const rpc = rpcFor(network);
   const key = seed();
   const payer = publicKeyFromSeed(key);
   const address = base58Encode(payer);
 
   const balance = await rpc.call<{ value: number }>("getBalance", [address, { commitment: "confirmed" }]);
+  if (balance.value < 10_000 && network === "mainnet") throw new UserError("The stamping wallet needs topping up. Please try again later.", 503);
   if (balance.value < 10_000) {
     // Devnet SOL is free. Ask the faucet once; it is often busy, so failure here is expected.
     try {
@@ -80,8 +97,8 @@ interface MemoTx {
 }
 
 /** Read a stamp back from devnet. Returns null when the transaction is missing, failed, or is not a Prosodos stamp. */
-export async function readStamp(signature: string): Promise<StampRecord | null> {
-  const tx = await devnetRpc().call<MemoTx | null>("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]);
+export async function readStamp(signature: string, network: StampNetwork = "devnet"): Promise<StampRecord | null> {
+  const tx = await rpcFor(network).call<MemoTx | null>("getTransaction", [signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]);
   if (!tx || !tx.meta || tx.meta.err) return null;
   const memo = tx.transaction.message.instructions.find((i) => i.program === "spl-memo" && typeof i.parsed === "string");
   const parsed = memo ? parseMemo(memo.parsed as string) : null;
