@@ -15,6 +15,41 @@ function sourceText(line: StatementLine): string {
   return `${where}, ${longDate(line.source.day)}.`;
 }
 
+/** A small picture made from the wallet address, so the same wallet always looks the same. */
+function Portrait({ seed }: { seed: string }) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619) >>> 0;
+  const inks = ["var(--green)", "var(--rust)", "var(--slate)", "var(--blue-ink)"];
+  const cells: [number, number][] = [];
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) if ((h >> (y * 3 + x)) & 1) cells.push([x, y], [4 - x, y]);
+  return (
+    <svg viewBox="0 0 50 50" className="portrait" aria-hidden="true">
+      <rect width="50" height="50" fill="var(--sheet)" />
+      {cells.map(([x, y], i) => (
+        <rect key={i} x={x * 10} y={y * 10} width="10" height="10" fill={inks[h % 4]} />
+      ))}
+    </svg>
+  );
+}
+
+/** The fingerprint drawn as a barcode. Any change to the statement changes the bars. */
+function Barcode({ hex }: { hex: string }) {
+  let x = 0;
+  const bars: [number, number][] = [];
+  for (let i = 0; i < hex.length; i++) {
+    const w = 1 + (parseInt(hex[i]!, 16) % 3);
+    if (i % 2 === 0) bars.push([x, w]);
+    x += w;
+  }
+  return (
+    <svg viewBox={`0 0 ${x} 24`} preserveAspectRatio="none" className="barcode" aria-hidden="true">
+      {bars.map(([bx, w], i) => (
+        <rect key={i} x={bx} width={w} height="24" />
+      ))}
+    </svg>
+  );
+}
+
 function Line({ line, currency, sample, index, onToggle }: { line: StatementLine; currency: string; sample: boolean; index: number; onToggle: (id: string) => void }) {
   const what = `${tokenAmount(line.amount)} ${line.symbol}`;
   const day = longDate(line.receivedAt);
@@ -57,7 +92,7 @@ function Line({ line, currency, sample, index, onToggle }: { line: StatementLine
   );
 }
 
-/** The statement, laid out like an open identity booklet: summary left, payments right. */
+/** The statement as an open passport: identity and summary on the left page, payments on the right. */
 export function StatementView({ statement, onToggle }: { statement: Statement; onToggle: (id: string) => void }) {
   const { currency, totals, stability, months, lines } = statement;
   const top = Math.max(1, ...months.map((m) => m.verifiedMinor));
@@ -67,22 +102,39 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
 
   return (
     <article className="sheet" aria-label="Income statement">
-      <span className="clip" aria-hidden="true" />
       <header className="sheet-head">
         <div>
           <p className="eyebrow">Income statement</p>
-          <p className="meta">
-            {longDate(statement.period.from)} to {longDate(statement.period.to)} · Wallet {shortAddress(statement.wallet)}
-          </p>
+          <p className="meta">Proof of payments received · Prosodos</p>
         </div>
         <span className="badge">{statement.sample ? "Sample: invented data" : "Preview: owner not confirmed yet"}</span>
       </header>
 
       <div className="spread">
         <section className="page page-left" aria-label="Summary">
-          <span className={`ink-stamp ${statement.sample ? "red" : "blue"}`} aria-hidden="true">
-            {statement.sample ? "Sample" : "Preview"}
-          </span>
+          <div className="idrow">
+            <div className="photo">
+              <Portrait seed={statement.wallet} />
+            </div>
+            <dl className="idfields">
+              <div>
+                <dt>Wallet</dt>
+                <dd>{shortAddress(statement.wallet)}</dd>
+              </div>
+              <div>
+                <dt>From</dt>
+                <dd>{longDate(statement.period.from)}</dd>
+              </div>
+              <div>
+                <dt>To</dt>
+                <dd>{longDate(statement.period.to)}</dd>
+              </div>
+              <div>
+                <dt>Currency</dt>
+                <dd>{currency}</dd>
+              </div>
+            </dl>
+          </div>
 
           {statement.warnings.map((w) => (
             <p key={w} className="notice">
@@ -90,10 +142,15 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
             </p>
           ))}
 
-          <p className="eyebrow">Income received</p>
-          <p className="total" aria-live="polite">
-            {money(totals.verifiedMinor, currency)}
-          </p>
+          <div className="total-block">
+            <span className={`ink-stamp ${statement.sample ? "red" : "blue"}`} aria-hidden="true">
+              {statement.sample ? "Sample" : "Preview"}
+            </span>
+            <p className="eyebrow">Income received</p>
+            <p className="total" aria-live="polite">
+              {money(totals.verifiedMinor, currency)}
+            </p>
+          </div>
           <p className="total-note">
             From {counted} {counted === 1 ? "payment" : "payments"} sent by other people, each valued at the price on the day it arrived.
             {notCounted > 0 && ` ${notCounted} more ${notCounted === 1 ? "was" : "were"} received but not counted, because the price was not dependable.`}
@@ -141,9 +198,26 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
               </ul>
             </>
           )}
+
+          <div className="seal-row" aria-hidden="true">
+            <svg viewBox="0 0 120 120" className="round-stamp">
+              <defs>
+                <path id="seal-arc" d="M60 60 m-44 0 a44 44 0 1 1 88 0 a44 44 0 1 1 -88 0" />
+              </defs>
+              <circle cx="60" cy="60" r="56" />
+              <circle cx="60" cy="60" r="33" />
+              <text>
+                <textPath href="#seal-arc" startOffset="0">
+                  PRICED WITH COINGECKO DATA · READ FROM SOLANA ·
+                </textPath>
+              </text>
+              <path d="M46 61 l9 9 l19 -21" className="seal-tick" />
+            </svg>
+          </div>
         </section>
 
         <section className="page page-right" id="payments" aria-label="Payments">
+          <Barcode hex={statement.fingerprint} />
           <h2 className="section-title first">Payments</h2>
           <p className="section-help">Untick anything that was not income, such as a gift or money you moved between your own wallets.</p>
           {lines.length === 0 ? (
@@ -180,7 +254,7 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
         <p>
           Statement fingerprint: <span className="mono">{statement.fingerprint}</span>
         </p>
-        <p>This code changes if any figure above is changed. Payments read from Solana. Price data by CoinGecko.</p>
+        <p>This code and the barcode change if any figure above is changed. Payments read from Solana. Price data by CoinGecko.</p>
         <p>This statement lists payments received. It is not a tax document.</p>
       </footer>
     </article>
