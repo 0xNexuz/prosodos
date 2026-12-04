@@ -9,7 +9,7 @@ Keep this file concise and evidence-based. Update current state in place, append
 - **Project description:** Verifiable income statements for people paid onchain. Reads payments a Solana wallet received, values each at the receipt-day price in the owner's currency with CoinGecko data, and lets a third party verify the result.
 - **Current workflow stage:** DEVELOPMENT
 - **Overall status:** Milestones 1-2 IMPLEMENTED; live integrations UNVERIFIED
-- **Last updated date:** 2026-12-03
+- **Last updated date:** 2026-12-04
 
 ## Git State
 
@@ -59,6 +59,7 @@ Keep this file concise and evidence-based. Update current state in place, append
   8. (stretch) Built-in tamper test on the verify page
 - **Completed (M1, IMPLEMENTED):** engine for items 3, 4, 5 (exclusions via API), 6; sample statement; plain first screen; API route with input validation.
 - **Completed (M2, IMPLEMENTED):** designed single-column interface (IBM Plex, self-hosted via @fontsource; light "paper" theme); period presets (3/6/12 months); tick/untick payments with instant re-total in the browser via `withExclusions` (no network); per-payment "Why this value?" details; label legend; loading, error and empty states; phone layout.
+- **Completed (M2b, IMPLEMENTED, owner-requested redesign 2026-12-04):** illustrated single-page story built from six owner references: paper/ink/red poster type (Anton + IBM Plex), hero machine printing a tape of payments (inline SVG, animated), dark "Why" section with loose papers, four keycap steps that navigate the page (key 4 "Prove" marked coming next), clipboard form, statement as an open booklet with ink stamp, sticky summary and machine-readable footer line. Motion is CSS only (transform/opacity), with a reduced-motion fallback. No third-party characters or artwork were reproduced.
 - **Pending:** live-run check (M1b, owner has not reported a result yet); ownership proof + onchain anchor + verify page (M3); PDF with QR (M4); demo video and submission (M5).
 - **Known blockers:** none. The build environment cannot reach CoinGecko or Solana, so live checks must run on the owner's machine or a deployment.
 
@@ -77,6 +78,8 @@ Keep this file concise and evidence-based. Update current state in place, append
 | 2026-12-03 | `npx vitest run` | Cloud workspace, Node 22 | 29/29 passed | adds `withExclusions` == full rebuild, format helpers |
 | 2026-12-03 | `npx tsc --noEmit`, `npx next build` | Same | Clean | |
 | 2026-12-03 | Playwright (Chromium) on `next start`: sample flow at 1280x900 and 375x812 | Same | Pass | Total ₦14,119,500 -> ₦12,319,500 after unticking first payment; fingerprint changes and is restored on re-tick; no horizontal overflow; no console errors; invalid address shows the plain error |
+
+| 2026-12-04 | Redesign: `vitest` 29/29, `tsc`, `next build`, Playwright at 1280x900 and 375x812 | Cloud workspace | Pass | Key 3 loads the sample and lands on Payments; key 1 focuses the wallet box; untick/re-tick totals and fingerprint behave as before; no horizontal overflow; no tap target under 32px; no console errors; reduced-motion shows the full artwork |
 
 ### Integration and Evidence Status
 
