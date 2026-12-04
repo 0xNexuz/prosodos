@@ -6,6 +6,8 @@ Freelancers, bounty winners and DAO contributors are paid in crypto, then asked 
 
 Built for the Long Tail hackathon (CoinGecko API x Superteam), Consumer Apps track. Everything in this repository was written from 2 December 2026 onward.
 
+**Live:** https://prosodos.vercel.app (sample statement works; real wallets need the key set on the server)
+
 > Status: work in progress. See [What works today](#what-works-today) for exactly what is built and what is not.
 
 ## Try it in two minutes
@@ -25,6 +27,8 @@ npm run dev
 ```
 
 Never commit a real key. `.env*` files are git-ignored; only `.env.example` is tracked.
+
+On Vercel, add the same three names (`COINGECKO_API_KEY`, `COINGECKO_API_PLAN`, `SOLANA_RPC_URL`) under Project → Settings → Environment Variables, then redeploy.
 
 ## How it decides what counts
 
@@ -77,7 +81,7 @@ The product cannot produce a statement without it.
 ## Tests
 
 ```bash
-npm test          # 29 unit tests
+npm test          # 31 unit tests
 npm run typecheck
 ```
 

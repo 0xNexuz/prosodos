@@ -14,6 +14,7 @@ Keep this file concise and evidence-based. Update current state in place, append
 ## Git State
 
 - **Branch:** main
+- **Live URL:** https://prosodos.vercel.app (Vercel project `prosodos`, team `xreyys-projects`, production branch `main`, auto-deploys on push). No env vars set yet, so real-wallet lookups return the "no key" message.
 - **Last verified milestone:** M2 interface (unit tests, typecheck, build, browser run of the sample flow at 1280px and 375px)
 
 ## Hackathon Context
@@ -84,6 +85,10 @@ Keep this file concise and evidence-based. Update current state in place, append
 
 | 2026-12-04 | Second redesign: `vitest` 29/29, `tsc`, `next build`, Playwright at 1280x900 and 375x812 | Cloud workspace | Pass | Pressing key 3 in the city loads the sample and lands on Payments; step 1 focuses the wallet box; totals and fingerprint behave as before; no horizontal overflow; no tap target under 32px; no console errors; reduced-motion shows the complete ribbon |
 
+| 2026-12-04 | Vercel production deploy of `ccdbdf0`; fetched `/`, `/api/statement?sample=1`, `/api/statement?wallet=<valid>` | prosodos.vercel.app (via Vercel-authenticated fetch) | 200, 200 (fingerprint d8a89447… matches local), 503 with the plain "no key" message | Anonymous public access not separately confirmed |
+| 2026-12-04 | Limiter: 7 real-wallet requests from one address with a dummy key and unreachable RPC | Local `next start` | 502 x5 then 429 x2; dummy key absent from logs | Upstream failure returns a generic message |
+| 2026-12-04 | Audit probe (not committed): self-made token with $26k liquidity and $120k day volume, paid from a second wallet | vitest | Counted as income (₦15,000,000) | Confirms finding H2 |
+
 ### Integration and Evidence Status
 
 - **Real integrations:** none verified yet.
@@ -111,6 +116,17 @@ Keep this file concise and evidence-based. Update current state in place, append
 - **Decision:** when the owner ticks or unticks a payment, totals, months, stability and the fingerprint are re-derived client-side from the lines already loaded.
 - **Reason:** re-reading a wallet takes many RPC and CoinGecko calls; the summary depends only on the lines. A test proves the result equals a full rebuild.
 - **Status:** APPROVED (within build authorization)
+
+## Audit 2026-12-04 (hackathon-readiness level): 51/100, NO-SHIP yet
+
+- **H1** Live Solana and CoinGecko paths never run against the real services (`collectIncoming`, `buildPriceBook`).
+- **H2** Income can be inflated: pay yourself from a second wallet, or in a self-made token with staged liquidity and volume (`classify`, `RULES`). Probe confirmed.
+- **H3** The proof mechanism (ownership signature, onchain anchor, verify page) does not exist yet; the UI already says a third party can check the statement.
+- **M1** Limiter is in-memory per instance; no response cache; a busy wallet can exceed the 60s function limit.
+- **M2** Liquidity check uses today's liquidity, not liquidity on the day of receipt.
+- **M3** Anyone can view any wallet's income preview (public data, but aggregated).
+- **L1** Currency list not validated against CoinGecko's supported list; ticker shows KES, which the form does not offer. **L2** Minor units assume two decimals. **L3** No CSP or security headers. **L4** README predates the redesign.
+- **Order of work:** live run (H1) -> stricter counting + self-payment flag (H2) -> M3 milestone (H3) -> cache and durable limiter (M1) -> PDF, video, submission.
 
 ## Next Action
 
