@@ -33,8 +33,15 @@ export async function GET(req: Request) {
     const now = Math.floor(Date.now() / 1000);
     let topPool = "";
 
-    const solana = await probe(async () => `slot ${await mainnetRpc().call<number>("getSlot", [])}`);
-    const devnet = await probe(async () => `slot ${await devnetRpc().call<number>("getSlot", [])}`);
+    // Each Solana network has its own first block, so its hash tells us which network an RPC URL really points at.
+    const NETWORKS: Record<string, string> = { "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d": "mainnet", EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG: "devnet", "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY": "testnet" };
+    const which = async (rpc: ReturnType<typeof mainnetRpc>, want: string) => {
+      const net = NETWORKS[await rpc.call<string>("getGenesisHash", [])] ?? "an unknown network";
+      if (net !== want) throw new Error(`this URL points at ${net}, but it must be ${want}`);
+      return `${net}, slot ${await rpc.call<number>("getSlot", [])}`;
+    };
+    const solana = await probe(() => which(mainnetRpc(), "mainnet"));
+    const devnet = await probe(() => which(devnetRpc(), "devnet"));
     const stamping = await probe(async () => `${anchorAddress()} holds ${await anchorBalanceSol()} test SOL`);
 
     const token = await probe(async () => {
@@ -42,8 +49,19 @@ export async function GET(req: Request) {
       const t = r.data?.[0];
       topPool = (t?.relationships?.top_pools?.data?.[0]?.id ?? "").replace(/^solana_/, "");
       const a = t?.attributes ?? {};
-      if (!t) throw new Error("no token in response");
+      if (!t) {
+        const shape = r as unknown as Record<string, unknown>;
+        const d = shape.data;
+        throw new Error(`no token in response; top-level keys: ${Object.keys(shape).join(",") || "none"}; data is ${Array.isArray(d) ? `an array of ${d.length}` : d === null ? "null" : typeof d}${d && !Array.isArray(d) && typeof d === "object" ? ` with keys ${Object.keys(d).join(",")}` : ""}`);
+      }
       return `symbol=${String(a.symbol)} coingecko_coin_id=${String(a.coingecko_coin_id)} total_reserve_in_usd=${a.total_reserve_in_usd == null ? "null" : "present"} top_pool=${topPool ? "present" : "missing"}`;
+    });
+    const single = await probe(async () => {
+      const r = await coinGecko().get<{ data?: { attributes?: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } } }>(`/onchain/networks/solana/tokens/${USDC}`, { include: "top_pools" });
+      const a = r.data?.attributes ?? {};
+      if (!topPool) topPool = (r.data?.relationships?.top_pools?.data?.[0]?.id ?? "").replace(/^solana_/, "");
+      if (!r.data?.attributes) throw new Error("no token in response");
+      return `symbol=${String(a.symbol)} coingecko_coin_id=${String(a.coingecko_coin_id)} top_pool=${topPool ? "present" : "missing"}`;
     });
     const history = await probe(async () => {
       const r = await coinGecko().get<{ prices?: [number, number][] }>("/coins/usd-coin/market_chart/range", { vs_currency: "ngn", from: now - 5 * day, to: now, interval: "daily" });
@@ -59,7 +77,7 @@ export async function GET(req: Request) {
       return `${c.length} daily candles; latest close ${Number(c[0]![4]).toFixed(4)} USD, volume ${Math.round(Number(c[0]![5]))} USD`;
     });
 
-    const body = { checkedAt: new Date().toISOString(), solana, devnet, stamping, coingecko: { token, history, pool } };
+    const body = { checkedAt: new Date().toISOString(), solana, devnet, stamping, coingecko: { token, single, history, pool } };
     last = { at: Date.now(), body };
     return NextResponse.json(body);
   } catch (err) {
