@@ -61,6 +61,8 @@ export interface PriceQuote {
 export interface PriceBook {
   meta(mint: string): TokenMeta | undefined;
   quote(mint: string, day: string): PriceQuote | null;
+  /** How much of the statement currency one US dollar bought that day, when known. */
+  usdRate?(day: string): number | null;
 }
 
 export interface StatementLine {
@@ -85,6 +87,8 @@ export interface StatementLine {
   included: boolean;
   /** True when this sender was paid or funded by the wallet itself, directly or through a wallet it paid. Never counted. */
   selfLinked: boolean;
+  /** True when the payment was worth under 10 US cents. Usually spam, so it is never counted. */
+  dust: boolean;
   /** True when the sender's wallet was first used less than 30 days before it paid. Counted, but pointed out. */
   payerNew: boolean;
 }
@@ -111,6 +115,8 @@ export interface Statement {
     marketMinor: number;
     /** Payments left out because the wallet also paid that sender. */
     linkedCount: number;
+    /** Transfers under 10 US cents, left out as spam. */
+    dustCount: number;
     /** How much of the headline came from recently created payer wallets. */
     newPayerMinor: number;
     /** Sum of included lines priced from thin markets. Shown, never added in. */

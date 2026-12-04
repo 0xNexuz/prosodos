@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "@/lib/fingerprint";
 import { sampleStatement } from "@/lib/sample";
-import { RULES, buildStatement, classify, fingerprintOf, formatAmount } from "@/lib/statement";
+import { RULES, buildStatement, classify, fingerprintOf, formatAmount, safeSymbol } from "@/lib/statement";
 import type { Payment, PriceBook, PriceQuote, TokenMeta } from "@/lib/types";
 
 const coin: TokenMeta = { mint: "C", symbol: "USDC", name: "USD Coin", coinId: "usd-coin", topPool: null, liquidityUsd: null };
@@ -61,7 +61,7 @@ describe("buildStatement", () => {
   it("counts only listed coins from other people inside the period", async () => {
     const s = await buildStatement(input);
     expect(s.lines.map((l) => l.signature)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
-    expect(s.totals).toEqual({ verifiedMinor: 300_000_000, marketMinor: 150_000_000, thinMinor: 13_500_000_000, unpricedCount: 1, linkedCount: 0, newPayerMinor: 0 });
+    expect(s.totals).toEqual({ verifiedMinor: 300_000_000, marketMinor: 150_000_000, thinMinor: 13_500_000_000, unpricedCount: 1, linkedCount: 0, dustCount: 0, newPayerMinor: 0 });
     expect(s.currency).toBe("NGN");
   });
 
@@ -154,5 +154,48 @@ describe("withExclusions", () => {
     const off = await withExclusions(full, ["s2:C"]);
     expect(off.fingerprint).not.toBe(full.fingerprint);
     expect((await withExclusions(off, [])).fingerprint).toBe(full.fingerprint);
+  });
+});
+
+describe("spam dust and look-alike tokens", () => {
+  const rated: PriceBook = { ...book, usdRate: () => 1500 };
+  const mixed: Payment[] = [
+    p("d1", "2026-10-05T10:00:00Z", "C", "1000000000"), // 1,000 USDC from ClientA
+    p("d2", "2026-10-05T10:01:00Z", "C", "100", "received", "ClientLookalike"), // 0.0001 USDC: address-poisoning dust
+    p("d3", "2026-11-05T10:01:00Z", "C", "1000", "received", "ClientLookalike"), // 0.001 USDC, a second month
+    p("d4", "2026-11-06T10:00:00Z", "C", "200000", "received", "Tipper"), // 0.20 USDC is small but real
+  ];
+
+  it("never counts a transfer worth under 10 US cents, in any currency", async () => {
+    const s = await buildStatement({ ...input, payments: mixed, book: rated });
+    expect(s.lines.filter((l) => l.dust).map((l) => l.signature)).toEqual(["d2", "d3"]);
+    expect(s.totals.dustCount).toBe(2);
+    expect(s.totals.verifiedMinor).toBe(150_000_000 + 30_000);
+    expect(s.months.find((m) => m.month === "2026-10")!.payments).toBe(1);
+  });
+
+  it("does not let a dust sender pose as a repeat payer", async () => {
+    const s = await buildStatement({ ...input, payments: mixed, book: rated });
+    expect(s.stability.repeatPayers).toEqual([]);
+  });
+
+  it("changes the fingerprint when a dust flag is edited", async () => {
+    const s = await buildStatement({ ...input, payments: mixed, book: rated });
+    const forged = { ...s, lines: s.lines.map((l) => ({ ...l, dust: false })) };
+    expect(await fingerprintOf(forged)).not.toBe(s.fingerprint);
+  });
+
+  it("leaves dust alone when the dollar rate is unknown", async () => {
+    const s = await buildStatement({ ...input, payments: mixed, book });
+    expect(s.totals.dustCount).toBe(0);
+  });
+
+  it("does not show a made-up token under a trusted name", () => {
+    expect(safeSymbol(coin)).toBe("USDC");
+    expect(safeSymbol({ ...tail, symbol: "USⅮΤ" })).toBe("Unlisted token (misleading name)");
+    expect(safeSymbol({ ...tail, symbol: "‮TDSU" })).toBe("Unlisted token (misleading name)");
+    expect(safeSymbol({ ...tail, symbol: "usdt" })).toBe("Unlisted token (not the real USDT)");
+    expect(safeSymbol(tail)).toBe("TAIL");
+    expect(safeSymbol(undefined)).toBe("Unknown token");
   });
 });

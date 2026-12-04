@@ -85,7 +85,7 @@ The product cannot produce a statement without it.
 ## Tests
 
 ```bash
-npm test          # 42 unit tests
+npm test          # 55 unit tests
 npm run typecheck
 ```
 

@@ -10,7 +10,7 @@ import { buildStatement } from "../statement";
 import type { Statement } from "../types";
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_PERIOD_DAYS = 366;
+const MAX_PERIOD_DAYS = 731;
 
 export class UserError extends Error {
   constructor(
@@ -40,7 +40,7 @@ export function parseQuery(q: { wallet?: string | null; currency?: string | null
   const fromTs = Date.parse(`${from}T00:00:00Z`) / 1000;
   const toTs = Date.parse(`${to}T23:59:59Z`) / 1000;
   if (!Number.isFinite(fromTs) || !Number.isFinite(toTs) || fromTs > toTs) throw new UserError("The start date must be before the end date.");
-  if ((toTs - fromTs) / 86_400 > MAX_PERIOD_DAYS) throw new UserError("Choose a period of one year or less.");
+  if ((toTs - fromTs) / 86_400 > MAX_PERIOD_DAYS) throw new UserError("Choose a period of two years or less.");
   return { wallet, currency, from, to };
 }
 
@@ -122,21 +122,25 @@ export async function computeStatement(q: StatementQuery): Promise<Statement> {
   if (collected.truncated) warnings.push("This wallet is very active, so only its most recent activity in the period was read. Choose a shorter period for a complete statement.");
 
   // Who is paying? Biggest payers first, so the check covers the most money.
+  // A first pass with no payer knowledge tells us what each sender's payments are worth, and which are spam dust.
+  const period = { from: q.from, to: q.to };
+  const first = await buildStatement({ wallet: q.wallet, currency: q.currency, period, payments: received, book });
   const firstPaid = new Map<string, number>();
   const volume = new Map<string, number>();
-  for (const p of received) {
-    if (!p.sender) continue;
-    firstPaid.set(p.sender, Math.min(firstPaid.get(p.sender) ?? Infinity, p.blockTime));
-    volume.set(p.sender, (volume.get(p.sender) ?? 0) + 1);
+  for (const l of first.lines) {
+    if (!l.sender || l.dust) continue;
+    const at = Date.parse(l.receivedAt) / 1000;
+    firstPaid.set(l.sender, Math.min(firstPaid.get(l.sender) ?? Infinity, at));
+    volume.set(l.sender, (volume.get(l.sender) ?? 0) + (l.valueMinor ?? 0));
   }
-  const payers = [...firstPaid.keys()].sort((a, b) => (volume.get(b) ?? 0) - (volume.get(a) ?? 0));
-  const { profiles, skipped } = await profilePayers(mainnetRpc(), payers);
+  const payers = [...firstPaid.keys()].sort((a, b) => (volume.get(b) ?? 0) - (volume.get(a) ?? 0) || a.localeCompare(b));
+  const { profiles, skipped } = await profilePayers(mainnetRpc(), payers, { max: 40, workers: 8 });
   const judged = judgePayers(profiles, firstPaid, new Set([q.wallet, ...collected.paidOut]));
   const linked = new Set([...collected.paidOut, ...judged.linked]);
   const newPayers = judged.newPayers;
-  if (skipped > 0) warnings.push(`${skipped} of ${payers.length} payer wallets could not be looked into, so their payments are shown without a payer check.`);
+  if (skipped > 0) warnings.push(`The ${payers.length - skipped} biggest of ${payers.length} payer wallets were looked into. Payments from the rest are shown without a payer check.`);
 
-  const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period: { from: q.from, to: q.to }, payments: received, book, paidOut: [...linked], newPayers, warnings });
+  const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period, payments: received, book, paidOut: [...linked], newPayers, warnings });
   work.set(statement, { cache: "miss", chainMs: t1 - t0, pricesMs: t2 - t1, payersMs: Date.now() - t2, transactions: collected.transactions, payments: received.length, tokens: new Set(received.map((p) => p.mint)).size, payers: payers.length });
   cache.set(key, { at: Date.now(), statement });
   if (cache.size > 200) cache.delete(cache.keys().next().value!);

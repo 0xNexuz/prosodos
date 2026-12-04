@@ -11,6 +11,8 @@ export const RULES = {
   minLiquidityUsd: 25_000,
   /** A payment worth more than this share of the pool's volume that day is "thin". */
   maxShareOfDayVolume: 0.1,
+  /** A transfer worth less than this (USD) is spam dust and is never counted. */
+  dustUsd: 0.1,
 } as const;
 
 export function formatAmount(raw: string, decimals: number): string {
@@ -19,6 +21,21 @@ export function formatAmount(raw: string, decimals: number): string {
   const base = 10n ** BigInt(decimals);
   const frac = (n % base).toString().padStart(decimals, "0").replace(/0+$/, "");
   return frac ? `${n / base}.${frac}` : (n / base).toString();
+}
+
+const WELL_KNOWN = new Set(["SOL", "USDC", "USDT", "PYUSD", "USDS", "BTC", "ETH", "JUP", "BONK"]);
+
+/**
+ * A token can call itself anything, including "USDT" spelled with look-alike
+ * letters. Only a CoinGecko-listed coin keeps its own symbol untouched.
+ */
+export function safeSymbol(meta: TokenMeta | undefined): string {
+  if (!meta) return "Unknown token";
+  if (meta.coinId) return meta.symbol;
+  const plain = /^[A-Za-z0-9 .$_-]{1,16}$/.test(meta.symbol);
+  if (!plain) return "Unlisted token (misleading name)";
+  if (WELL_KNOWN.has(meta.symbol.toUpperCase())) return `Unlisted token (not the real ${meta.symbol.toUpperCase()})`;
+  return meta.symbol;
 }
 
 export function classify(meta: TokenMeta | undefined, quote: PriceQuote | null, valueUsd: number | null): { confidence: Confidence; note: string } {
@@ -88,6 +105,7 @@ export function statementBody(s: Omit<Statement, "fingerprint">) {
       source: l.source,
       included: l.included,
       selfLinked: l.selfLinked,
+      dust: l.dust,
       payerNew: l.payerNew,
     })),
   };
@@ -99,14 +117,15 @@ export async function fingerprintOf(s: Omit<Statement, "fingerprint">): Promise<
 
 /** Totals, months and stability, derived only from the lines and the period. */
 export function summarize(lines: StatementLine[], period: Statement["period"]): Pick<Statement, "totals" | "months" | "stability"> {
-  const live = lines.filter((l) => l.included && !l.selfLinked);
+  const live = lines.filter((l) => l.included && !l.selfLinked && !l.dust);
   const sum = (ls: StatementLine[]) => ls.reduce((t, l) => t + (l.valueMinor ?? 0), 0);
   const counted = live.filter((l) => l.confidence === "solid" && l.valueMinor != null);
   const verifiedMinor = sum(counted);
   const marketMinor = sum(live.filter((l) => l.confidence === "market"));
   const thinMinor = sum(live.filter((l) => l.confidence === "thin"));
   const unpricedCount = live.filter((l) => l.confidence === "unpriced").length;
-  const linkedCount = lines.filter((l) => l.included && l.selfLinked).length;
+  const linkedCount = lines.filter((l) => l.included && l.selfLinked && !l.dust).length;
+  const dustCount = lines.filter((l) => l.dust).length;
 
   const byMonth = new Map<string, MonthTotal>(monthsBetween(period.from, period.to).map((m) => [m, { month: m, verifiedMinor: 0, payments: 0 }]));
   const payerMonths = new Map<string, Set<string>>();
@@ -124,7 +143,7 @@ export function summarize(lines: StatementLine[], period: Statement["period"]): 
   const months = [...byMonth.values()];
 
   return {
-    totals: { verifiedMinor, marketMinor, thinMinor, unpricedCount, linkedCount, newPayerMinor: sum(counted.filter((l) => l.payerNew)) },
+    totals: { verifiedMinor, marketMinor, thinMinor, unpricedCount, linkedCount, dustCount, newPayerMinor: sum(counted.filter((l) => l.payerNew)) },
     months,
     stability: {
       monthsInPeriod: months.length,
@@ -159,6 +178,9 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
     const value = quote ? amountNum * quote.unitPrice : null;
     const valueUsd = quote?.unitPriceUsd != null ? amountNum * quote.unitPriceUsd : null;
     const { confidence, note } = classify(meta, quote, valueUsd);
+    const rate = input.book.usdRate?.(quote?.source.day ?? day) ?? null;
+    const worthUsd = valueUsd ?? (value != null && rate ? value / rate : null);
+    const dust = worthUsd != null && worthUsd < RULES.dustUsd;
     const id = `${p.signature}:${p.mint}`;
 
     lines.push({
@@ -166,7 +188,7 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
       signature: p.signature,
       receivedAt: new Date(p.blockTime * 1000).toISOString(),
       mint: p.mint,
-      symbol: meta?.symbol ?? "Unknown token",
+      symbol: safeSymbol(meta),
       amount,
       sender: p.sender,
       unitPrice: quote?.unitPrice ?? null,
@@ -176,6 +198,7 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
       source: quote?.source ?? null,
       included: !excluded.has(id),
       selfLinked: p.sender != null && paidOut.has(p.sender),
+      dust,
       payerNew: p.sender != null && newPayers.has(p.sender),
     });
   }

@@ -114,11 +114,22 @@ export async function buildPriceBook(
     return s;
   };
 
-  for (const coinId of new Set([...metas.values()].map((m) => m.coinId).filter((c): c is string => !!c))) {
+  const coinIds = [...new Set([...metas.values()].map((m) => m.coinId).filter((c): c is string => !!c))];
+  await Promise.all(coinIds.map(async (coinId) => {
     try {
       coinSeries.set(coinId, await fetchCoin(coinId, fiat));
     } catch {
       warnings.push(`Price history could not be loaded for ${coinId}.`);
+    }
+  }));
+
+  // What one US dollar bought each day, so tiny spam transfers can be told apart in any currency.
+  let usdSeries: Series | null = coinSeries.get("usd-coin") ?? null;
+  if (fiat !== "usd" && !usdSeries && unique.length > 0) {
+    try {
+      usdSeries = await fetchCoin("usd-coin", fiat);
+    } catch {
+      usdSeries = null;
     }
   }
 
@@ -157,6 +168,10 @@ export async function buildPriceBook(
 
   const book: PriceBook = {
     meta: (mint) => metas.get(mint),
+    usdRate(day): number | null {
+      if (fiat === "usd") return 1;
+      return lookup(usdSeries ?? undefined, day)?.point.price ?? null;
+    },
     quote(mint, day): PriceQuote | null {
       const meta = metas.get(mint);
       if (!meta) return null;

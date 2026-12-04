@@ -101,8 +101,8 @@ function Line({ line, currency, sample, index, onToggle }: { line: StatementLine
 export function StatementView({ statement, onToggle }: { statement: Statement; onToggle: (id: string) => void }) {
   const { currency, totals, stability, months, lines } = statement;
   const top = Math.max(1, ...months.map((m) => m.verifiedMinor));
-  const counted = lines.filter((l) => l.included && !l.selfLinked && l.confidence === "solid").length;
-  const notCounted = lines.filter((l) => l.included && (l.selfLinked || l.confidence === "thin" || l.confidence === "unpriced")).length;
+  const counted = lines.filter((l) => l.included && !l.selfLinked && !l.dust && l.confidence === "solid").length;
+  const notCounted = lines.filter((l) => !l.dust && l.included && (l.selfLinked || l.confidence === "thin" || l.confidence === "unpriced")).length;
   const code = statement.wallet.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 
   return (
@@ -159,6 +159,7 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
           <p className="total-note">
             From {counted} {counted === 1 ? "payment" : "payments"} in well-known coins, sent by other people, each valued at the price on the day it arrived.
             {notCounted > 0 && ` ${notCounted} more ${notCounted === 1 ? "was" : "were"} received but not counted.`}
+            {totals.dustCount > 0 && ` ${totals.dustCount} tiny ${totals.dustCount === 1 ? "transfer" : "transfers"} worth under 10 US cents ${totals.dustCount === 1 ? "is" : "are"} left out as spam.`}
           </p>
           {totals.newPayerMinor > 0 && (
             <p className="also caution">
@@ -239,7 +240,7 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
             <p className="notice">No payments from other people were found in this period. Try a longer period.</p>
           ) : (
             <ul className="lines">
-              {lines.map((l, i) => (
+              {lines.filter((l) => !l.dust).map((l, i) => (
                 <Line key={l.id} line={l} currency={currency} sample={statement.sample} index={i} onToggle={onToggle} />
               ))}
             </ul>

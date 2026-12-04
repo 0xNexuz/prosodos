@@ -221,6 +221,7 @@ export default function Home() {
                         <option value={3}>Last 3 months</option>
                         <option value={6}>Last 6 months</option>
                         <option value={12}>Last 12 months</option>
+                        <option value={24}>Last 24 months</option>
                       </select>
                     </div>
                     <button className="btn" disabled={busy}>

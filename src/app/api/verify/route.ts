@@ -78,7 +78,7 @@ export async function POST(req: Request) {
 
     // 4. payments
     let payments: Check;
-    const counted = s.lines.filter((l) => l.included && !l.selfLinked);
+    const counted = s.lines.filter((l) => l.included && !l.selfLinked && !l.dust);
     if (s.sample) payments = { ok: null, detail: "Sample payments are invented, so they are not on Solana." };
     else if (counted.length === 0) payments = { ok: null, detail: "There are no payments to check." };
     else {

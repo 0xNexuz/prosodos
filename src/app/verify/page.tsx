@@ -178,7 +178,7 @@ export default function VerifyPage() {
               <h2 className="section-title">Payments counted</h2>
               <ul className="lines plain">
                 {s.lines
-                  .filter((l) => l.included && !l.selfLinked && l.confidence === "solid")
+                  .filter((l) => l.included && !l.selfLinked && !l.dust && l.confidence === "solid")
                   .map((l) => (
                     <li key={l.id} className="line">
                       <div className="line-cells">

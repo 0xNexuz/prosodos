@@ -33,7 +33,7 @@ export function profileFrom(payer: string, sigs: SigInfo[], depth: number, earli
  *
  * One call per payer, plus up to `trace` more for short-lived ones.
  */
-export async function profilePayers(rpc: SolanaRpc, payers: string[], opts: { max?: number; depth?: number; trace?: number } = {}): Promise<{ profiles: Map<string, PayerProfile>; skipped: number }> {
+export async function profilePayers(rpc: SolanaRpc, payers: string[], opts: { max?: number; depth?: number; trace?: number; workers?: number } = {}): Promise<{ profiles: Map<string, PayerProfile>; skipped: number }> {
   const max = opts.max ?? 12;
   const depth = opts.depth ?? 25;
   const trace = opts.trace ?? 3;
@@ -59,7 +59,7 @@ export async function profilePayers(rpc: SolanaRpc, payers: string[], opts: { ma
       }
     }
   };
-  await Promise.all(Array.from({ length: 4 }, worker));
+  await Promise.all(Array.from({ length: opts.workers ?? 4 }, worker));
   return { profiles, skipped: payers.length - profiles.size };
 }
 
