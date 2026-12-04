@@ -1,7 +1,7 @@
 "use client";
 
 import { Logo } from "@/components/Logo";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { HeroArt } from "@/components/HeroArt";
 import { Reveal } from "@/components/Reveal";
 import { StatementView } from "@/components/StatementView";
@@ -31,7 +31,18 @@ const CURRENCIES: [string, string][] = [
   ["AUD", "Australian dollar (AUD)"],
 ];
 
-const scrollToId = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+/** The site is a short book: one page on screen at a time. */
+const PAGES = [
+  { id: "top", label: "Start" },
+  { id: "why", label: "Why" },
+  { id: "how", label: "How it works" },
+  { id: "prices", label: "Prices" },
+  { id: "make", label: "Your statement" },
+] as const;
+type PageId = (typeof PAGES)[number]["id"];
+/** Places inside a page, so old links and in-page jumps still land. */
+const INSIDE: Record<string, PageId> = { result: "make", payments: "make", prove: "make", hand: "make" };
+const pageOf = (id: string): PageId => INSIDE[id] ?? (PAGES.some((p) => p.id === id) ? (id as PageId) : "top");
 
 export default function Home() {
   const [wallet, setWallet] = useState("");
@@ -43,6 +54,71 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const excluded = useRef(new Set<string>());
   const walletRef = useRef<HTMLInputElement>(null);
+  const [page, setPage] = useState<PageId>("top");
+
+  /** Show the page that holds `id`, then bring `id` into view. */
+  const show = useCallback((id: string) => {
+    const target = pageOf(id);
+    setPage(target);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (id === target) window.scrollTo({ top: 0 });
+        else document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }),
+    );
+  }, []);
+
+  const go = useCallback(
+    (id: string) => {
+      const target = pageOf(id);
+      if (window.location.hash.slice(1) !== target) window.history.pushState(null, "", target === "top" ? window.location.pathname : `#${target}`);
+      show(id);
+    },
+    [show],
+  );
+
+  // Links, the back button and a pasted address all arrive here.
+  useEffect(() => {
+    const sync = () => show(window.location.hash.slice(1) || "top");
+    sync();
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("popstate", sync);
+    };
+  }, [show]);
+
+  const pager = (id: PageId) => {
+    const i = PAGES.findIndex((p) => p.id === id);
+    const prev = PAGES[i - 1];
+    const next = PAGES[i + 1];
+    return (
+      <nav className="pager wrap" aria-label="Pages">
+        {prev ? (
+          <button type="button" className="btn ghost" onClick={() => go(prev.id)}>
+            <span aria-hidden="true">← </span>
+            {prev.label}
+          </button>
+        ) : (
+          <span />
+        )}
+        <span className="caption plain pager-count">
+          {i + 1} / {PAGES.length}
+        </span>
+        {next ? (
+          <button type="button" className="btn" onClick={() => go(next.id)}>
+            Next: {next.label}
+            <span aria-hidden="true"> →</span>
+          </button>
+        ) : (
+          <a className="btn ghost" href="/verify">
+            Check a statement
+          </a>
+        )}
+      </nav>
+    );
+  };
 
   async function load(query: string, then = "result") {
     setBusy(true);
@@ -50,14 +126,14 @@ export default function Home() {
     setBase(null);
     setShown(null);
     excluded.current = new Set();
-    scrollToId("result");
+    go("result");
     try {
       const res = await fetch(`/api/statement?${query}`);
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Something went wrong. Please try again.");
       setBase(body as Statement);
       setShown(body as Statement);
-      scrollToId(then);
+      go(then);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     } finally {
@@ -73,40 +149,47 @@ export default function Home() {
   }
 
   function goMake() {
-    scrollToId("make");
+    go("make");
     setTimeout(() => walletRef.current?.focus({ preventScroll: true }), 450);
   }
 
   function onStep(id: StepId) {
     if (busy) return;
     if (id === "paste") goMake();
-    else if (id === "price") shown ? scrollToId("result") : void load("sample=1", "result");
-    else if (id === "pick") shown ? scrollToId("payments") : void load("sample=1", "payments");
-    else shown ? scrollToId("prove") : void load("sample=1", "prove");
+    else if (id === "price") shown ? go("result") : void load("sample=1", "result");
+    else if (id === "pick") shown ? go("payments") : void load("sample=1", "payments");
+    else shown ? go("prove") : void load("sample=1", "prove");
   }
 
   return (
     <>
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="Prosodos, back to top">
+        <a className="brand" href="#top" aria-label="Prosodos, first page" onClick={(e) => { e.preventDefault(); go("top"); }}>
           <Logo />
           Prosodos
         </a>
         <nav aria-label="Sections">
-          <a href="#why">Why</a>
-          <a href="#how">How</a>
-          <a href="#prices" className="nav-wide">
+          <a href="#why" aria-current={page === "why" ? "page" : undefined}>
+            Why
+          </a>
+          <a href="#how" aria-current={page === "how" ? "page" : undefined}>
+            How
+          </a>
+          <a href="#prices" className="nav-wide" aria-current={page === "prices" ? "page" : undefined}>
             Prices
           </a>
-          <a href="#make" className="nav-cta">
+          <a href="/verify" className="nav-wide">
+            Check
+          </a>
+          <a href="#make" className="nav-cta" aria-current={page === "make" ? "page" : undefined}>
             Make yours
           </a>
         </nav>
       </header>
 
-      <main id="top">
+      <main>
         {/* 1. The promise: a machine pours out your payments as one ribbon */}
-        <section className="hero">
+        <section id="top" className="hero page" hidden={page !== "top"}>
           <div className="wrap hero-grid">
             <div className="hero-copy">
               <p className="caption">Proof of income · No. 001 · for people paid onchain</p>
@@ -126,10 +209,11 @@ export default function Home() {
             </div>
             <HeroArt />
           </div>
+          {pager("top")}
         </section>
 
         {/* 2. The problem: a whirl of papers */}
-        <section id="why" className="why">
+        <section id="why" className="why page" hidden={page !== "why"}>
           <div className="wrap why-grid">
             <Reveal>
               <Whirl />
@@ -143,10 +227,11 @@ export default function Home() {
               </p>
             </Reveal>
           </div>
+          {pager("why")}
         </section>
 
         {/* 3. The steps: a little city of keys */}
-        <section id="how" className="how">
+        <section id="how" className="how page" hidden={page !== "how"}>
           <div className="wrap">
             <Reveal>
               <p className="caption">How · No. 003</p>
@@ -156,10 +241,11 @@ export default function Home() {
               <KeyCity onStep={onStep} />
             </Reveal>
           </div>
+          {pager("how")}
         </section>
 
         {/* 4. Where the numbers come from */}
-        <section id="prices" className="prices">
+        <section id="prices" className="prices page" hidden={page !== "prices"}>
           <div className="wrap">
             <Reveal>
               <p className="caption">Prices</p>
@@ -170,10 +256,11 @@ export default function Home() {
               <PriceBand />
             </Reveal>
           </div>
+          {pager("prices")}
         </section>
 
         {/* 5. Your turn: the form on a clipboard */}
-        <section id="make" className="make">
+        <section id="make" className="make" hidden={page !== "make"}>
           <div className="wrap">
             <Reveal>
               <p className="caption">Make yours</p>
@@ -238,7 +325,7 @@ export default function Home() {
         </section>
 
         {/* 6. The result: your statement as a passport */}
-        <section id="result" className="result">
+        <section id="result" className="result" hidden={page !== "make"}>
           <div className="wrap">
             {busy && (
               <div className="working" role="status">
@@ -256,7 +343,7 @@ export default function Home() {
         </section>
 
         {/* 7. Where it goes */}
-        <section id="hand" className="hand">
+        <section id="hand" className="hand" hidden={page !== "make"}>
           <div className="wrap hand-grid">
             <Reveal>
               <Destinations />
@@ -268,6 +355,7 @@ export default function Home() {
               <p className="soon-note">Press key 4 on any statement to stamp it on Solana and get a link. Whoever opens the link sees four plain checks and a verdict. They need no wallet and no account.</p>
             </Reveal>
           </div>
+          {pager("make")}
         </section>
       </main>
 

@@ -172,3 +172,7 @@ Timings come from the `Server-Timing` and `X-Prosodos-Work` response headers on 
 - M: payer checks cover the 40 biggest payers only; longer funding chains and pre-aged wallets are not caught.
 - UNVERIFIED: live devnet stamp, real-wallet signing, and the verify page against a live stamp. Needs a browser wallet (Eleazar).
 - UNVERIFIED: a wallet with more than 400 transactions in the period.
+
+## 2026-12-04 — pages instead of one long scroll
+
+Requested by Eleazar. The home route now shows one page at a time (Start, Why, How it works, Prices, Your statement) with a menu, next/previous buttons and working back button (`#why`, `#how`, `#prices`, `#make`). Form and statement state survive page changes because sections are hidden, not unmounted. Old in-page links (`#result`, `#payments`, `#prove`) open the statement page. VERIFIED locally with a Playwright click-through on 1366 and 390 px widths; no horizontal overflow, no page errors.
