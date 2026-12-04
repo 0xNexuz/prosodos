@@ -8,13 +8,13 @@ Keep this file concise and evidence-based. Update current state in place, append
 - **Repository:** github.com/0xNexuz/prosodos
 - **Project description:** Verifiable income statements for people paid onchain. Reads payments a Solana wallet received, values each at the receipt-day price in the owner's currency with CoinGecko data, and lets a third party verify the result.
 - **Current workflow stage:** DEVELOPMENT
-- **Overall status:** Milestones 1-2 IMPLEMENTED; live integrations UNVERIFIED
+- **Overall status:** Milestones 1-3 IMPLEMENTED. CoinGecko VERIFIED live. Solana payment reading BLOCKED on a wrong RPC setting. Devnet stamping UNVERIFIED live.
 - **Last updated date:** 2026-12-04
 
 ## Git State
 
 - **Branch:** main
-- **Live URL:** https://prosodos.vercel.app (Vercel project `prosodos`, team `xreyys-projects`, production branch `main`, auto-deploys on push). No env vars set yet, so real-wallet lookups return the "no key" message.
+- **Live URL:** https://prosodos.vercel.app (Vercel project `prosodos`, team `xreyys-projects`, production branch `main`, auto-deploys on push). Owner set `COINGECKO_API_KEY`, `COINGECKO_API_PLAN`, `SOLANA_RPC_URL` on 2026-12-04. `/api/health` shows `SOLANA_RPC_URL` currently points at **devnet**; it must be a mainnet URL.
 - **Last verified milestone:** M2 interface (unit tests, typecheck, build, browser run of the sample flow at 1280px and 375px)
 
 ## Hackathon Context
@@ -89,10 +89,15 @@ Keep this file concise and evidence-based. Update current state in place, append
 | 2026-12-04 | Limiter: 7 real-wallet requests from one address with a dummy key and unreachable RPC | Local `next start` | 502 x5 then 429 x2; dummy key absent from logs | Upstream failure returns a generic message |
 | 2026-12-04 | Audit probe (not committed): self-made token with $26k liquidity and $120k day volume, paid from a second wallet | vitest | Counted as income (₦15,000,000) | Confirms finding H2 |
 
+| 2026-12-04 | `vitest` 42/42 (adds RFC 8032 signature vectors, memo layout, share link, anti-inflation, round-trip payer), `tsc`, `next build` | Cloud workspace | Pass | |
+| 2026-12-04 | Full stamp -> share link -> verify -> tamper -> restore in Chromium at 1280 and 375 wide, against a local stand-in for devnet that independently parses each transaction and checks its signature | Cloud workspace | Pass | Verdicts: "Sample checks out" -> "Do not rely on this" -> restored. Share link 1,689 characters. SIMULATED network, real code path |
+| 2026-12-04 | Forgery attempts sent straight to `/api/verify`: edited line; self-consistent fake with recomputed totals and fingerprint; sample relabelled as real; missing stamp | Local | All four returned "problem" | The self-consistent fake passes the document check and fails the stamp check, as designed |
+| 2026-12-04 | `GET https://prosodos.vercel.app/api/health` | Production | CoinGecko token lookup OK (SOL, coin id wrapped-solana, top pool present); NGN history OK (1 USDC = 1,355 NGN); pool candles OK; devnet reachable; **`SOLANA_RPC_URL` points at devnet, must be mainnet**; stamping address `9xdozesanVJarwJUzeQWmC5scb6SeveACwVsoqXtt6jB` holds 0 test SOL | First real evidence of the CoinGecko integration |
+
 ### Integration and Evidence Status
 
-- **Real integrations:** none verified yet.
-- **UNVERIFIED:** Solana mainnet reads; CoinGecko live responses (code follows the documented shapes for tokens/multi, market_chart/range and pool ohlcv); NGN availability in historical data on the Analyst plan.
+- **Real integrations verified:** CoinGecko (three endpoints, live key, real responses).
+- **UNVERIFIED:** a full real-wallet statement; live devnet stamp (not yet run; stamping address unfunded); signing with a real browser wallet; Solana mainnet reads; CoinGecko live responses (code follows the documented shapes for tokens/multi, market_chart/range and pool ohlcv); NGN availability in historical data on the Analyst plan.
 - **Simulated:** the sample statement uses invented payments and prices, labelled as such in data and UI.
 
 ## Decision Log
@@ -117,19 +122,18 @@ Keep this file concise and evidence-based. Update current state in place, append
 - **Reason:** re-reading a wallet takes many RPC and CoinGecko calls; the summary depends only on the lines. A test proves the result equals a full rebuild.
 - **Status:** APPROVED (within build authorization)
 
-## Audit 2026-12-04 (hackathon-readiness level): 51/100, NO-SHIP yet
+## Audit 2026-12-04, and what has changed since
 
-- **H1** Live Solana and CoinGecko paths never run against the real services (`collectIncoming`, `buildPriceBook`).
-- **H2** Income can be inflated: pay yourself from a second wallet, or in a self-made token with staged liquidity and volume (`classify`, `RULES`). Probe confirmed.
-- **H3** The proof mechanism (ownership signature, onchain anchor, verify page) does not exist yet; the UI already says a third party can check the statement.
-- **M1** Limiter is in-memory per instance; no response cache; a busy wallet can exceed the 60s function limit.
-- **M2** Liquidity check uses today's liquidity, not liquidity on the day of receipt.
-- **M3** Anyone can view any wallet's income preview (public data, but aggregated).
-- **L1** Currency list not validated against CoinGecko's supported list; ticker shows KES, which the form does not offer. **L2** Minor units assume two decimals. **L3** No CSP or security headers. **L4** README predates the redesign.
-- **Order of work:** live run (H1) -> stricter counting + self-payment flag (H2) -> M3 milestone (H3) -> cache and durable limiter (M1) -> PDF, video, submission.
+- **H1 live paths:** CoinGecko now VERIFIED. Solana reads BLOCKED (owner's RPC URL is devnet). Still open.
+- **H2 inflation:** FIXED and tested. Only CoinGecko-listed coins reach the headline; unlisted tokens are a separate figure; payments from a sender the wallet paid are never counted. Residual: laundering through a third wallet is not detected, and a statement shows receipts, not who paid or why.
+- **H3 proof:** IMPLEMENTED (ownership signature, server-recomputed stamp on devnet, verify page with four checks and tamper test). Live run still needed.
+- **M1:** statement cache added (10 min, per instance); limiter still in-memory. Long wallets can still hit the 60s limit.
+- **M2:** unchanged, but it now only affects the separate "smaller tokens" figure, not the headline.
+- **M3:** unchanged. **L1** ticker fixed; list still not validated. **L3** headers added. **L4** README partly updated.
+- **Design decisions:** (1) the server never stamps figures sent by a browser; it rebuilds the statement and stamps only if it matches what the owner signed. (2) The share link carries the whole statement in its fragment, so nothing about a person is stored server-side. (3) The devnet stamping key is derived from a server secret so no key is ever pasted or stored in a file.
 
 ## Next Action
 
-- **Next recommended action:** owner runs the app locally with the CoinGecko key and a real wallet to verify the live path (M1b); then M3 (ownership proof, onchain anchor, verify page).
-- **Next authorized action:** continue milestones M3-M5 inside the approved scope.
+- **Next recommended action:** owner changes `SOLANA_RPC_URL` to a mainnet URL and redeploys; presses "Stamp this sample" on the live site (fund the stamping address from the devnet faucet if it says it is out of test funds); then runs one real wallet end to end.
+- **Next authorized action:** fix anything those runs reveal; then README refresh, PDF polish, demo video, submission inside the approved scope.
 - **Approval boundary:** deploying (Vercel), spending SOL for onchain anchoring, recording or submitting the entry.

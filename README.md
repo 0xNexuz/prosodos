@@ -58,7 +58,9 @@ The product cannot produce a statement without it.
 
 - Payment history is read straight from mainnet: the wallet and every token account it owns, under both the Token and Token-2022 programs.
 - Amounts come from the pre and post balances recorded for each transaction, so the result does not depend on which program moved the funds.
-- Planned: the owner signs a message to prove the wallet is theirs, and the statement fingerprint is anchored onchain so a third party can verify it.
+- The owner signs a free message to prove the wallet is theirs. The server then rebuilds the statement itself and writes its fingerprint to Solana devnet in a memo transaction, built and signed without an SDK.
+- The verify page reads that stamp back, checks the owner's signature, and looks up each payment on mainnet again.
+- `SOLANA_RPC_URL` must be a **mainnet** URL (payments are real). Only the stamp uses devnet, and needs no setting. `/api/health` tells you which network each URL really points at.
 
 ## What works today
 
@@ -68,8 +70,10 @@ The product cannot produce a statement without it.
 | Sample statement, end to end in the app | Implemented, checked in a browser at desktop and phone sizes |
 | Choosing the period and which payments count, with instant re-total | Implemented, unit tested and checked in a browser |
 | Reading a real wallet from Solana mainnet | Implemented, **not yet run against the live network** |
-| Pricing from the live CoinGecko API | Implemented against the documented response shapes, **not yet run with a real key** |
-| Wallet ownership proof, onchain anchor, verify page, PDF | Not built yet |
+| Counting rules that resist faked income (listed coins only in the headline; round-trip payments excluded) | Implemented, unit tested |
+| Stamp on Solana devnet, share link, verify page with tamper test | Implemented; run end to end against a local stand-in network, **not yet run on real devnet** |
+| Live CoinGecko calls (token lookup, NGN history, pool candles) | **Verified on the deployed site** via `/api/health` |
+| PDF | Print layout only ("Print or save as PDF") |
 
 ## Known limits
 
@@ -81,7 +85,7 @@ The product cannot produce a statement without it.
 ## Tests
 
 ```bash
-npm test          # 31 unit tests
+npm test          # 42 unit tests
 npm run typecheck
 ```
 
