@@ -31,6 +31,8 @@ export default function VerifyPage() {
   const [error, setError] = useState<string | null>(null);
   const [tampered, setTampered] = useState(false);
   const [busy, setBusy] = useState(true);
+  const [empty, setEmpty] = useState(false);
+  const [pasted, setPasted] = useState("");
 
   async function check(payload: Shared) {
     setBusy(true);
@@ -48,13 +50,10 @@ export default function VerifyPage() {
     }
   }
 
-  useEffect(() => {
-    const packed = window.location.hash.slice(1);
-    if (!packed) {
-      setBusy(false);
-      setError("This page checks a Prosodos statement. Open it using the link the sender gave you.");
-      return;
-    }
+  function open(packed: string) {
+    setEmpty(false);
+    setBusy(true);
+    setError(null);
     unpack(packed)
       .then((s) => {
         setShared(s);
@@ -64,7 +63,28 @@ export default function VerifyPage() {
         setBusy(false);
         setError("This link is incomplete or damaged. Ask the sender to copy it again.");
       });
+  }
+
+  useEffect(() => {
+    const packed = window.location.hash.slice(1);
+    if (!packed) {
+      setBusy(false);
+      setEmpty(true);
+      return;
+    }
+    open(packed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Someone arrived without a link: let them paste the one they were sent. */
+  function onPaste(e: React.FormEvent) {
+    e.preventDefault();
+    const text = pasted.trim();
+    const packed = text.includes("#") ? text.slice(text.indexOf("#") + 1) : text;
+    if (!packed) return;
+    window.history.replaceState(null, "", `#${packed}`);
+    open(packed);
+  }
 
   /** Show what happens when someone edits a figure: add a million to the total and check again. */
   function toggleTamper() {
@@ -104,6 +124,20 @@ export default function VerifyPage() {
             <span className="printing" aria-hidden="true" />
             Checking the statement against Solana…
           </div>
+        )}
+        {empty && (
+          <form className="paste-link" onSubmit={onPaste}>
+            <label htmlFor="link">Paste the link you were sent</label>
+            <div className="share-row">
+              <input id="link" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="https://prosodos.vercel.app/verify#…" autoComplete="off" spellCheck={false} />
+              <button type="submit" className="btn" disabled={!pasted.trim()}>
+                Check it
+              </button>
+            </div>
+            <p className="prove-small">
+              Nobody sent you one? <a href="/#make">Make a sample statement</a>, stamp it, and open its link to see a check in action.
+            </p>
+          </form>
         )}
         {error && (
           <p className="notice error" role="alert">

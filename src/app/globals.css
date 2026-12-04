@@ -432,3 +432,8 @@ h2 { font-size: clamp(2rem, 5vw, 3.4rem); max-width: 18ch; }
 }
 @media (prefers-reduced-motion: reduce) { .page, .make:not([hidden]) { animation: none; } }
 @media print { .pager { display: none !important; } }
+
+/* check page with no link yet */
+.paste-link { margin-top: 28px; padding: 20px; background: var(--sheet); border: 2px solid var(--ink); border-radius: 6px; max-width: 760px; }
+.paste-link label { display: block; font-family: var(--mono); font-size: 0.8125rem; font-weight: 600; margin-bottom: 8px; }
+.paste-link a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 2px; text-underline-offset: 3px; }
