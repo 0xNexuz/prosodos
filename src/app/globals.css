@@ -43,6 +43,7 @@ h2 { font-size: clamp(2rem, 5vw, 3.4rem); max-width: 18ch; }
 /* ---------- top bar ---------- */
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 20px; background: rgba(239, 234, 224, 0.92); backdrop-filter: blur(8px); border-bottom: 2px solid var(--ink); }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-size: 1.25rem; text-transform: uppercase; letter-spacing: 0.03em; text-decoration: none; min-height: 44px; }
+.logo { display: block; flex: none; }
 .brand-mark { width: 28px; height: 28px; border-radius: 4px; background: var(--ink); color: var(--paper); display: grid; place-items: center; }
 .topbar nav { display: flex; align-items: center; gap: 2px; }
 .topbar nav a { font-family: var(--mono); font-size: 0.8125rem; text-decoration: none; padding: 0 10px; min-height: 44px; display: inline-flex; align-items: center; border-radius: 4px; transition: color 160ms ease, background-color 160ms ease; }

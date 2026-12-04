@@ -1,5 +1,6 @@
 "use client";
 
+import { Logo } from "@/components/Logo";
 import { useRef, useState } from "react";
 import { HeroArt } from "@/components/HeroArt";
 import { Reveal } from "@/components/Reveal";
@@ -82,11 +83,7 @@ export default function Home() {
     <>
       <header className="topbar">
         <a className="brand" href="#top" aria-label="Prosodos, back to top">
-          <span className="brand-mark" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M2 11V3h5.2a2.8 2.8 0 0 1 0 5.6H2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
+          <Logo />
           Prosodos
         </a>
         <nav aria-label="Sections">
