@@ -137,6 +137,8 @@ export interface CollectResult {
   /** True when the cap was hit and older activity in the period was skipped. */
   truncated: boolean;
   accountsScanned: number;
+  /** How many transactions were fetched and read. */
+  transactions: number;
   /** Everyone the wallet itself paid in the period. */
   paidOut: string[];
 }
@@ -221,5 +223,5 @@ export async function collectIncoming(
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length || 1) }, worker));
 
   payments.sort((a, b) => a.blockTime - b.blockTime || a.signature.localeCompare(b.signature));
-  return { payments, truncated, accountsScanned: addresses.size, paidOut: [...paidOut] };
+  return { payments, truncated, accountsScanned: addresses.size, transactions: queue.length, paidOut: [...paidOut] };
 }

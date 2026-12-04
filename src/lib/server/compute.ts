@@ -85,19 +85,40 @@ export function checkRate(req: Request, cost: keyof typeof limiters = "heavy"): 
 const CACHE_MS = 10 * 60_000;
 const cache = new Map<string, { at: number; statement: Statement }>();
 
+/** How long each stage of the last build took, for the Server-Timing header. Not part of the statement. */
+export interface Work {
+  cache: "hit" | "miss";
+  chainMs: number;
+  pricesMs: number;
+  payersMs: number;
+  transactions: number;
+  payments: number;
+  tokens: number;
+  payers: number;
+}
+const work = new WeakMap<Statement, Work>();
+export const workOf = (s: Statement): Work | undefined => work.get(s);
+
 /** The authoritative statement for a wallet, computed on the server from Solana and CoinGecko. */
 export async function computeStatement(q: StatementQuery): Promise<Statement> {
   const key = `${q.wallet}|${q.currency}|${q.from}|${q.to}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.statement;
+  if (hit && Date.now() - hit.at < CACHE_MS) {
+    const w = work.get(hit.statement);
+    if (w) work.set(hit.statement, { ...w, cache: "hit" });
+    return hit.statement;
+  }
 
   const cg = coinGecko();
   await assertCurrency(cg, q.currency);
   const fromTs = Date.parse(`${q.from}T00:00:00Z`) / 1000;
   const toTs = Date.parse(`${q.to}T23:59:59Z`) / 1000;
+  const t0 = Date.now();
   const collected = await collectIncoming(mainnetRpc(), q.wallet, fromTs, toTs);
+  const t1 = Date.now();
   const received = collected.payments.filter((p) => p.kind === "received");
   const { book, warnings } = await buildPriceBook(cg, received.map((p) => p.mint), fromTs, toTs, q.currency);
+  const t2 = Date.now();
   if (collected.truncated) warnings.push("This wallet is very active, so only its most recent activity in the period was read. Choose a shorter period for a complete statement.");
 
   // Who is paying? Biggest payers first, so the check covers the most money.
@@ -116,6 +137,7 @@ export async function computeStatement(q: StatementQuery): Promise<Statement> {
   if (skipped > 0) warnings.push(`${skipped} of ${payers.length} payer wallets could not be looked into, so their payments are shown without a payer check.`);
 
   const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period: { from: q.from, to: q.to }, payments: received, book, paidOut: [...linked], newPayers, warnings });
+  work.set(statement, { cache: "miss", chainMs: t1 - t0, pricesMs: t2 - t1, payersMs: Date.now() - t2, transactions: collected.transactions, payments: received.length, tokens: new Set(received.map((p) => p.mint)).size, payers: payers.length });
   cache.set(key, { at: Date.now(), statement });
   if (cache.size > 200) cache.delete(cache.keys().next().value!);
   return statement;
