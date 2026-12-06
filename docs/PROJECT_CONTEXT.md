@@ -200,3 +200,10 @@ Also fixed: check page opened without a link now asks for the link instead of sh
 - Stamp panel now explains why the wallet opens before it opens (prove ownership, message not payment, Prosodos pays the fee).
 - Tamper view labels the average line "From the original statement".
 - OPEN decision: stamp on mainnet. Needs real SOL sent to the stamping address and `STAMP_NETWORK=mainnet`. Not authorized yet.
+
+## 2026-12-06 — decisions, live re-check, demo video
+
+- DECISION (Eleazar): stamping stays on devnet for the submission.
+- VERIFIED by the assistant from the live site: `GET /api/verify?s=jYeneB7VY9F` returns `genuine` with all five checks true; with `&edit=1` it returns `problem` (document, stamp and owner checks false). `GET /api/pdf/jYeneB7VY9F` returns a valid PDF.
+- Demo video made (2:15, 1920x1080, narrated, captioned). Not stored in the repo. Footage is the real interface showing responses recorded from the live site: a public charity donation wallet for the statement, and Eleazar's own stamped statement for the proof, check and tamper scenes. Problem figures: Stripe survey (57% of 2,300+ independent workers in 20 countries would accept stablecoin payouts) and IMF June 2026 (Nigeria about 60% of sub-Saharan stablecoin inflows).
+- Submission form fields still UNKNOWN: the listing page does not expose them without signing in. Known: submit on Superteam Earn by 15 Dec 2026 23:59 UTC.
