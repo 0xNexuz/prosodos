@@ -183,3 +183,13 @@ APPROVED by Eleazar: keep stamped statements so links can be short. Private Verc
 
 IMPLEMENTED and VERIFIED locally with storage calls stubbed (stamp → short link → check page → paste short link; PDF rendered). UNVERIFIED: a real stamp writing to the live store and its short link opening.
 Also fixed: check page opened without a link now asks for the link instead of showing an error.
+
+## 2026-12-06 — proof path VERIFIED live (Eleazar, phone, real wallet)
+
+- Real mainnet wallet, 24 months, NGN: 2 payments counted, 5 dust transfers left out, headline ₦68,786.
+- Owner signed in a real wallet; stamp sent on devnet: tx `4VoFeTCK…2F5rx`.
+- Stored in the private store and served by short link `/s/jYeneB7VY9F` (fetched from the live site: statement, seal and owner signature all present).
+- Check page showed GENUINE with all five checks green; the edit test (total changed to ₦1,068,786) showed DO NOT RELY ON THIS with three checks failing; restoring returned GENUINE. Evidence: Eleazar's screenshots.
+- Not independently re-read by the assistant: the devnet transaction itself (the workspace cannot reach Solana); the live check route read it.
+- Still UNVERIFIED: PDF from a real browser; a wallet above 400 transactions.
+- Next: README final pass, confirm submission form requirements, demo video (3 minutes or less), submit before 15 Dec 23:59 UTC.
