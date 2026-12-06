@@ -4,6 +4,7 @@ import { memoText, networkLabel, ownershipMessage, type StampNetwork } from "@/l
 import { readStamp, sealIsValid } from "@/lib/server/anchor";
 import { checkRate, failure, mainnetRpc, UserError } from "@/lib/server/compute";
 import { verifyDetached } from "@/lib/server/ed25519";
+import { ID_RE, loadShared } from "@/lib/server/store";
 import { extractIncoming, type ParsedTx } from "@/lib/solana/incoming";
 import { fingerprintOf, formatAmount, summarize } from "@/lib/statement";
 import type { Statement } from "@/lib/types";
@@ -116,6 +117,26 @@ export async function POST(req: Request) {
     const incomplete = stamp.ok === null || (payments.ok === null && !s.sample && counted.length > 0);
     const verdict = anyFail ? "problem" : incomplete ? "incomplete" : s.sample ? "sample" : "genuine";
     return NextResponse.json({ verdict, checks, stampedAt, network, fingerprint: recomputed });
+  } catch (err) {
+    const f = failure(err, "verify");
+    return NextResponse.json({ error: f.message }, { status: f.status });
+  }
+}
+
+/**
+ * The same check by short name, so anyone can run it from an address bar or a
+ * script: /api/verify?s=<name>. Adding &edit=1 raises the total first, the way
+ * the "try to cheat" button does, to show an edited statement being caught.
+ */
+export async function GET(req: Request) {
+  try {
+    const url = new URL(req.url);
+    const id = url.searchParams.get("s") ?? "";
+    if (!ID_RE.test(id)) throw new UserError("Add ?s= and the short name from a statement link.", 400);
+    const shared = await loadShared(id);
+    if (!shared) throw new UserError("No statement was found for this link.", 404);
+    const statement = url.searchParams.get("edit") === "1" ? { ...shared.statement, totals: { ...shared.statement.totals, verifiedMinor: shared.statement.totals.verifiedMinor + 100_000_000 } } : shared.statement;
+    return POST(new Request(req.url, { method: "POST", headers: req.headers, body: JSON.stringify({ ...shared, statement }) }));
   } catch (err) {
     const f = failure(err, "verify");
     return NextResponse.json({ error: f.message }, { status: f.status });
