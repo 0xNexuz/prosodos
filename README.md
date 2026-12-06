@@ -85,7 +85,7 @@ The product cannot produce a statement without it.
 ## Tests
 
 ```bash
-npm test          # 56 unit tests
+npm test          # 57 unit tests
 npm run typecheck
 ```
 
@@ -95,4 +95,4 @@ Price and market data by [CoinGecko](https://www.coingecko.com/en/api).
 
 ## Sharing a statement
 
-Stamping gives a short link (`/s/<name>`), a scannable square and a "Save as PDF" button; the PDF carries both. To make the short link work, a stamped statement is kept in a private Vercel Blob store that only this server reads (`BLOB_READ_WRITE_TOKEN`). Statements that are never stamped are not kept. Without that variable the app falls back to a long link that carries the whole statement inside it.
+Stamping gives a short link (`/s/<name>`), a scannable square and a "Download PDF" button (a real file built on the server at `/api/pdf/<name>`, so it works on phones and inside wallet apps); the PDF carries both. To make the short link work, a stamped statement is kept in a private Vercel Blob store that only this server reads (`BLOB_READ_WRITE_TOKEN`). Statements that are never stamped are not kept. Without that variable the app falls back to a long link that carries the whole statement inside it.

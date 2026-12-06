@@ -228,6 +228,7 @@ export default function VerifyPage() {
                 </p>
               )}
               <p className="total-note">
+                {tampered && <strong className="from-original">From the original statement: </strong>}
                 Income in {s.stability.monthsWithIncome} of {s.stability.monthsInPeriod} months. Average month {money(s.stability.averageMonthMinor, s.currency)}, lowest month {money(s.stability.lowestMonthMinor, s.currency)}.
               </p>
 

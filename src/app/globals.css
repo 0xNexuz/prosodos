@@ -476,3 +476,10 @@ h2 { font-size: clamp(2rem, 5vw, 3.4rem); max-width: 18ch; }
   .check-card { margin-top: 0; max-width: none; }
   .sheet-foot { break-inside: avoid; }
 }
+
+/* why the wallet opens, said before it opens */
+.why-wallet { margin: 4px 0 16px; padding: 14px 16px; background: #fff; border: 2px solid var(--ink); border-left: 8px solid var(--navy); border-radius: 6px; max-width: 640px; }
+.why-wallet-title { margin: 0 0 8px; font-family: var(--mono); font-size: 0.8125rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.why-wallet ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.9375rem; }
+.share-actions a.btn { display: inline-flex; align-items: center; text-decoration: none; min-height: 48px; }
+.from-original { color: var(--red); }

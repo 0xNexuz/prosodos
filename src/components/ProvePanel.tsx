@@ -82,8 +82,24 @@ export function ProvePanel({ statement }: { statement: Statement }) {
           <p className="section-help">
             {statement.sample
               ? "Stamp this sample to see what a landlord or bank officer would see when they check it."
-              : "Confirm the wallet is yours, and we stamp these exact figures on Solana. It is free: you sign a message, not a payment, and nothing leaves your wallet."}
+              : "Confirm the wallet is yours, and we stamp these exact figures on Solana."}
           </p>
+          {!statement.sample && (
+            <div className="why-wallet">
+              <p className="why-wallet-title">Why your wallet opens next</p>
+              <ul>
+                <li>
+                  <strong>To prove the wallet is yours.</strong> Anyone can paste any address. Only its owner can sign for it, and the checker is told you did.
+                </li>
+                <li>
+                  <strong>You sign a short message, not a payment.</strong> No money moves, nothing can be spent, and your wallet shows the exact words before you approve.
+                </li>
+                <li>
+                  <strong>The stamp costs you nothing.</strong> Prosodos pays the small network fee from its own wallet.
+                </li>
+              </ul>
+            </div>
+          )}
           <button type="button" className="btn" onClick={() => void go()} disabled={busy}>
             {busy ? "Stamping…" : statement.sample ? "Stamp this sample" : "Confirm it is mine and stamp it"}
           </button>
@@ -101,7 +117,7 @@ export function ProvePanel({ statement }: { statement: Statement }) {
           </span>
           <p className="section-help">
             {done.short
-              ? "Send this link, or save the statement as a PDF: the link and the square are printed on it. Whoever is asking needs no wallet and no account. We keep a copy of this stamped statement so the link works."
+              ? "Send this link, or download the statement as a PDF: the link and the square are printed on it. Whoever is asking needs no wallet and no account. We keep a copy of this stamped statement so the link works."
               : "Send this link to whoever is asking. They need no wallet and no account. Everything they check is inside the link."}
           </p>
           <div className="share-row">
@@ -123,9 +139,15 @@ export function ProvePanel({ statement }: { statement: Statement }) {
             </a>
           </div>
           <div className="share-actions">
-            <button type="button" className="btn" onClick={() => window.print()}>
-              Save as PDF
-            </button>
+            {done.short ? (
+              <a className="btn" href={`/api/pdf/${done.link.split("/s/")[1]}`} download>
+                Download PDF
+              </a>
+            ) : (
+              <button type="button" className="btn" onClick={() => window.print()}>
+                Save as PDF
+              </button>
+            )}
           </div>
           {done.short && (
             <div className="check-card">

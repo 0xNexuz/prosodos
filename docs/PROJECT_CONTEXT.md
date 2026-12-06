@@ -193,3 +193,10 @@ Also fixed: check page opened without a link now asks for the link instead of sh
 - Not independently re-read by the assistant: the devnet transaction itself (the workspace cannot reach Solana); the live check route read it.
 - Still UNVERIFIED: PDF from a real browser; a wallet above 400 transactions.
 - Next: README final pass, confirm submission form requirements, demo video (3 minutes or less), submit before 15 Dec 23:59 UTC.
+
+## 2026-12-06 — real PDF download, wallet reason, tamper label
+
+- Eleazar reported "Save as PDF" did nothing on his phone (browser print is unavailable in phone and wallet-app browsers). Replaced by a server-built PDF: `GET /api/pdf/<short name>` (pdf-lib, built-in fonts, amounts shown with the currency code). One to two pages for the sample. Unit-tested.
+- Stamp panel now explains why the wallet opens before it opens (prove ownership, message not payment, Prosodos pays the fee).
+- Tamper view labels the average line "From the original statement".
+- OPEN decision: stamp on mainnet. Needs real SOL sent to the stamping address and `STAMP_NETWORK=mainnet`. Not authorized yet.
