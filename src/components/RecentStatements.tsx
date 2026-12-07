@@ -27,7 +27,9 @@ export function RecentStatements() {
       <h2 className="recent-title" id="recent-title">
         Your recent statements
       </h2>
-      <p className="recent-help">Stamped in this browser. The list is kept on this device only, so it will not appear on another phone or computer. The links keep working either way.</p>
+      <p className="recent-help">Stamped in this browser. The list is kept on this device only, so it will not appear on another phone or computer. The links keep working either way.{" "}
+        <strong>Anyone who uses this browser can see it</strong>, so clear it on a shared phone or computer.
+      </p>
       <ul className="recent-list">
         {list.map((e) => {
           const link = `${window.location.origin}/s/${e.id}`;
@@ -69,6 +71,9 @@ export function RecentStatements() {
           );
         })}
       </ul>
+      <button type="button" className="link-btn recent-clear" onClick={() => writeRecent([])}>
+        Clear this list from this device
+      </button>
     </section>
   );
 }

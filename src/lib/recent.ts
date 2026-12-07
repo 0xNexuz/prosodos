@@ -18,7 +18,8 @@ export interface RecentStatement {
 
 export const RECENT_KEY = "prosodos:recent:v1";
 export const RECENT_MAX = 12;
-const ID_RE = /^[1-9A-HJ-NP-Za-km-z]{6,32}$/;
+/** Same shape the server accepts for a short link name. */
+const ID_RE = /^[1-9A-HJ-NP-Za-km-z]{8,16}$/;
 
 function isEntry(v: unknown): v is RecentStatement {
   if (!v || typeof v !== "object") return false;

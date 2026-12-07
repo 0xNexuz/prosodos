@@ -502,3 +502,4 @@ h2 { font-size: clamp(2rem, 5vw, 3.4rem); max-width: 18ch; }
 .recent-actions .btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 44px; }
 .recent-remove { font-size: 0.8125rem; padding: 0 4px; }
 @media print { .recent { display: none !important; } }
+.recent-clear { margin-top: 10px; font-size: 0.8125rem; }

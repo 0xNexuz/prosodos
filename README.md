@@ -102,7 +102,7 @@ Stamps are on **devnet** for this submission and are labelled "Solana test netwo
 | Owner signature, devnet stamp, short link | Verified live | A real wallet was signed for and stamped from a phone on 6 Dec: `/s/jYeneB7VY9F` |
 | Check page and tamper test | Verified live | `/api/verify?s=jYeneB7VY9F` returns `genuine`; `&edit=1` (total), `&edit=avg` (average month) and `&edit=name` (token name) each return `problem` |
 | PDF download | Verified live (file) | `/api/pdf/jYeneB7VY9F` returns a valid PDF |
-| Spam, look-alike tokens, self-payments, thin coins, exchange-like payers, edited copies | Unit tested (88 tests) | `npm test` |
+| Spam, look-alike tokens, self-payments, thin coins, exchange-like payers, edited copies | Unit tested (93 tests) | `npm test` |
 | Very busy wallets | Partial by design | Reading stops after 30 seconds. The statement says from which day it could be read, monthly figures cover only that span, and the checker sees the same note |
 | Stamp on mainnet | Built, switched off | Needs real SOL in the stamping wallet |
 | Your recent statements | Checked locally | Statements stamped in a browser are remembered on that device (no account) with their link and PDF. Not shared across devices |

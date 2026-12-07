@@ -27,11 +27,11 @@ describe("recent statements kept on the device", () => {
     expect(parseRecent(null)).toEqual([]);
     expect(parseRecent("{not json")).toEqual([]);
     expect(parseRecent('{"id":"x"}')).toEqual([]);
-    const mixed = JSON.stringify([entry("jYeneB7VY9F"), { id: "../../api/health", wallet: "w" }, { ...entry("ok"), id: "javascript:alert(1)" }, 7]);
+    const mixed = JSON.stringify([entry("jYeneB7VY9F"), { id: "../../api/health", wallet: "w" }, { ...entry("okokokok"), id: "javascript:alert(1)" }, { ...entry("okokokok"), id: "short" }, 7]);
     expect(parseRecent(mixed).map((e) => e.id)).toEqual(["jYeneB7VY9F"]);
   });
 
   it("refuses to add an entry whose name could not be a statement link", () => {
-    expect(addRecent([], { ...entry("x"), id: "a/b" })).toEqual([]);
+    expect(addRecent([], { ...entry("jYeneB7VY9F"), id: "a/b" })).toEqual([]);
   });
 });
