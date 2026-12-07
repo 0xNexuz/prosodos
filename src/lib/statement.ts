@@ -263,7 +263,7 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
   lines.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id));
 
   // The trading test needs the day's volume. When CoinGecko had none, say so rather than pass silently.
-  const unchecked = input.sample ? 0 : priced.filter((x) => x.quote?.source.kind === "coin" && x.quote.dayVolumeUsd == null && x.worthUsd != null && x.worthUsd >= RULES.dustUsd).length;
+  const unchecked = input.sample ? 0 : priced.filter((x) => x.quote?.source.kind === "coin" && x.quote.dayVolumeUsd == null && x.value != null && (x.worthUsd == null || x.worthUsd >= RULES.dustUsd)).length;
   const warnings = [...(input.warnings ?? [])];
   if (unchecked > 0) warnings.push(`For ${unchecked} ${unchecked === 1 ? "payment" : "payments"} the day's trading volume was not available, so the test for thinly traded coins could not be applied to ${unchecked === 1 ? "it" : "them"}.`);
 
