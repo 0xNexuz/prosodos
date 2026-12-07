@@ -249,7 +249,7 @@ export default function Home() {
           <div className="wrap">
             <Reveal>
               <p className="caption">Prices</p>
-              <h2>Every number comes from CoinGecko.</h2>
+              <h2>Every price comes from CoinGecko.</h2>
               <p className="prices-lede">You were paid in tokens. The person reading your statement thinks in their own currency. CoinGecko&apos;s market data is the bridge, and it answers three questions for every single payment.</p>
             </Reveal>
             <Reveal delay={100}>

@@ -148,6 +148,8 @@ export interface CollectResult {
   skippedAccounts: number;
   /** Transactions that could not be read from the network. */
   failedTransactions: number;
+  /** When reading stopped early: the time of the oldest transaction that was read. */
+  oldestRead: number | null;
 }
 
 interface SigInfo {
@@ -250,6 +252,7 @@ export async function collectIncoming(
   const paidOut = new Set<string>();
   let cursor = 0;
   let read = 0;
+  let oldest = Infinity;
   const worker = async () => {
     for (;;) {
       if (now() > deadline) return;
@@ -261,6 +264,8 @@ export async function collectIncoming(
           { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" },
         ]);
         read += 1;
+        const when = wanted.get(sig);
+        if (when != null && when < oldest) oldest = when;
         if (tx) {
           payments.push(...extractIncoming(tx, wallet));
           for (const who of extractPaidOut(tx, wallet)) paidOut.add(who);
@@ -274,5 +279,5 @@ export async function collectIncoming(
   const truncated = ordered.length > read + failedTransactions;
 
   payments.sort((a, b) => a.blockTime - b.blockTime || a.signature.localeCompare(b.signature));
-  return { payments, truncated, accountsScanned: addresses.length, transactions: read, paidOut: [...paidOut], skippedAccounts, failedTransactions };
+  return { payments, truncated, accountsScanned: addresses.length, transactions: read, paidOut: [...paidOut], skippedAccounts, failedTransactions, oldestRead: truncated && oldest !== Infinity ? oldest : null };
 }

@@ -1,6 +1,6 @@
 import { isSolanaAddress } from "../base58";
 import { CoinGecko } from "../coingecko/client";
-import { buildPriceBook } from "../pricing";
+import { buildPriceBook, dayKey } from "../pricing";
 import { RateLimiter } from "../ratelimit";
 import { sampleStatement } from "../sample";
 import { collectIncoming } from "../solana/incoming";
@@ -122,12 +122,13 @@ export async function computeStatement(q: StatementQuery): Promise<Statement> {
   const t2 = Date.now();
   if (collected.skippedAccounts > 0) warnings.push("This wallet has more token accounts or history than could be read in time, so some payments may be missing. Choose a shorter period for a complete statement.");
   if (collected.failedTransactions > 0) warnings.push(`${collected.failedTransactions} ${collected.failedTransactions === 1 ? "transaction" : "transactions"} could not be read from Solana just now and ${collected.failedTransactions === 1 ? "is" : "are"} missing from this statement.`);
-  if (collected.truncated) warnings.push("This wallet is very active, so only its most recent activity in the period was read. Choose a shorter period for a complete statement.");
+  const coveredFrom = collected.oldestRead != null && dayKey(collected.oldestRead) > q.from ? dayKey(collected.oldestRead) : undefined;
+  if (collected.truncated) warnings.push(coveredFrom ? `This wallet is very active. Only its activity from ${coveredFrom} could be read, so the figures below cover ${coveredFrom} to ${q.to}. Choose a shorter period for a complete statement.` : "This wallet is very active, so only its most recent activity in the period was read. Choose a shorter period for a complete statement.");
 
   // Who is paying? Biggest payers first, so the check covers the most money.
   // A first pass with no payer knowledge tells us what each sender's payments are worth, and which are spam dust.
   const period = { from: q.from, to: q.to };
-  const first = await buildStatement({ wallet: q.wallet, currency: q.currency, period, payments: received, book });
+  const first = await buildStatement({ wallet: q.wallet, currency: q.currency, period, payments: received, book, coveredFrom });
   const firstPaid = new Map<string, number>();
   const volume = new Map<string, number>();
   for (const l of first.lines) {
@@ -143,7 +144,7 @@ export async function computeStatement(q: StatementQuery): Promise<Statement> {
   const newPayers = judged.newPayers;
   if (skipped > 0) warnings.push(`The ${payers.length - skipped} biggest of ${payers.length} payer wallets were looked into. Payments from the rest are shown without a payer check.`);
 
-  const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period, payments: received, book, paidOut: [...linked], newPayers, busyPayers: judged.busyPayers, warnings });
+  const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period, payments: received, book, paidOut: [...linked], newPayers, busyPayers: judged.busyPayers, warnings, coveredFrom });
   work.set(statement, { cache: "miss", chainMs: t1 - t0, pricesMs: t2 - t1, payersMs: Date.now() - t2, transactions: collected.transactions, payments: received.length, tokens: new Set(received.map((p) => p.mint)).size, payers: payers.length });
   cache.set(key, { at: Date.now(), statement });
   if (cache.size > 200) cache.delete(cache.keys().next().value!);

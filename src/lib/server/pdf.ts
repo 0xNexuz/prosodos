@@ -104,6 +104,9 @@ export async function statementPdf(shared: Shared, checkUrl: string, explorerUrl
   if ((s.totals.dustCount ?? 0) > 0) para(`${s.totals.dustCount} tiny ${s.totals.dustCount === 1 ? "transfer" : "transfers"} worth under 10 US cents ${s.totals.dustCount === 1 ? "is" : "are"} left out as spam.`, 9);
   y -= 10;
 
+  for (const w of s.warnings ?? []) para(`Note: ${w}`, 9, RED);
+  if ((s.warnings ?? []).length > 0) y -= 4;
+
   // Check box: QR + link
   const boxH = 92;
   room(boxH + 12);

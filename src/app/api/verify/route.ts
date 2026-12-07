@@ -4,9 +4,9 @@ import { memoText, networkLabel, ownershipMessage, type StampNetwork } from "@/l
 import { readStamp, sealIsValid } from "@/lib/server/anchor";
 import { checkRate, failure, mainnetRpc, UserError } from "@/lib/server/compute";
 import { verifyDetached } from "@/lib/server/ed25519";
-import { ID_RE, loadShared } from "@/lib/server/store";
+import { ID_RE, loadShared, shortId } from "@/lib/server/store";
 import { extractIncoming, type ParsedTx } from "@/lib/solana/incoming";
-import { fingerprintOf, formatAmount, summarize } from "@/lib/statement";
+import { checkDocument, formatAmount } from "@/lib/statement";
 import type { Statement } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -37,17 +37,11 @@ export async function POST(req: Request) {
     const s = body.statement;
     const tx = typeof body.tx === "string" ? body.tx : "";
 
-    // 1. document
-    const { fingerprint: claimed, ...rest } = s;
-    const recomputed = await fingerprintOf(rest);
-    const sums = summarize(s.lines, s.period);
-    const totalsAgree = JSON.stringify(sums.totals) === JSON.stringify(s.totals);
-    const document: Check =
-      recomputed !== claimed
-        ? { ok: false, detail: "The figures do not match the statement's fingerprint. Something was changed after it was made." }
-        : !totalsAgree
-          ? { ok: false, detail: "The total does not equal the sum of the payments listed." }
-          : { ok: true, detail: "The figures are exactly as they were when the statement was made, and the total adds up." };
+    // 1. document: fingerprint, sums, and (when we kept the stamped copy) that this is that copy.
+    const kept = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(tx) ? await loadShared(shortId(tx)).catch(() => null) : null;
+    const doc = await checkDocument(s, kept && kept.tx === tx ? kept.statement : null);
+    const recomputed = doc.fingerprint;
+    const document: Check = { ok: doc.ok, detail: doc.detail };
 
     // 2. stamp: the public record on Solana, backed by Prosodos's own signature that needs no network.
     let stamp: Check;
@@ -126,8 +120,8 @@ export async function POST(req: Request) {
 
 /**
  * The same check by short name, so anyone can run it from an address bar or a
- * script: /api/verify?s=<name>. Adding &edit=1 raises the total first, the way
- * the "try to cheat" button does, to show an edited statement being caught.
+ * script: /api/verify?s=<name>. Adding &edit=1, &edit=avg or &edit=name edits
+ * the statement first, to show an edited copy being caught.
  */
 export async function GET(req: Request) {
   try {
@@ -136,7 +130,17 @@ export async function GET(req: Request) {
     if (!ID_RE.test(id)) throw new UserError("Add ?s= and the short name from a statement link.", 400);
     const shared = await loadShared(id);
     if (!shared) throw new UserError("No statement was found for this link.", 404);
-    const statement = url.searchParams.get("edit") === "1" ? { ...shared.statement, totals: { ...shared.statement.totals, verifiedMinor: shared.statement.totals.verifiedMinor + 100_000_000 } } : shared.statement;
+    // edit=1 raises the total; edit=avg raises only the "average month" line; edit=name renames the first token.
+    const edit = url.searchParams.get("edit");
+    const st = shared.statement;
+    const statement =
+      edit === "1"
+        ? { ...st, totals: { ...st.totals, verifiedMinor: st.totals.verifiedMinor + 100_000_000 } }
+        : edit === "avg"
+          ? { ...st, stability: { ...st.stability, averageMonthMinor: st.stability.averageMonthMinor * 10 + 100_000 } }
+          : edit === "name"
+            ? { ...st, lines: st.lines.map((l, i) => (i === 0 ? { ...l, symbol: "BTC" } : l)) }
+            : st;
     return POST(new Request(req.url, { method: "POST", headers: req.headers, body: JSON.stringify({ ...shared, statement }) }));
   } catch (err) {
     const f = failure(err, "verify");

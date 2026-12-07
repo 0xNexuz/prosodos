@@ -227,6 +227,12 @@ export default function VerifyPage() {
                   <strong>Plus {money(s.totals.marketMinor, s.currency)}</strong> in smaller tokens, kept as a separate figure.
                 </p>
               )}
+              {(s.warnings ?? []).map((w) => (
+                <p key={w} className="notice warn-reader">
+                  <strong>Note from Prosodos: </strong>
+                  {w}
+                </p>
+              ))}
               <p className="total-note">
                 {tampered && <strong className="from-original">From the original statement: </strong>}
                 Income in {s.stability.monthsWithIncome} of {s.stability.monthsInPeriod} months. Average month {money(s.stability.averageMonthMinor, s.currency)}, lowest month {money(s.stability.lowestMonthMinor, s.currency)}.

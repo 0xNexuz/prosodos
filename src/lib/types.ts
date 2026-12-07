@@ -106,12 +106,15 @@ export interface MonthTotal {
 }
 
 export interface Statement {
-  version: 1;
+  /** 2 since 7 Dec 2026: the fingerprint also covers the monthly summary, token names, notes and warnings. */
+  version: 1 | 2;
   sample: boolean;
   wallet: string;
   currency: string;
   /** Inclusive UTC days. */
   period: { from: string; to: string };
+  /** Set when a very active wallet could only be read from a later day than the period start. Monthly figures use this day. */
+  covered?: { from: string };
   lines: StatementLine[];
   totals: {
     /** Sum of included lines paid in CoinGecko-listed coins. This is the headline number. */

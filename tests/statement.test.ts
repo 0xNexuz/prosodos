@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "@/lib/fingerprint";
 import { sampleStatement } from "@/lib/sample";
-import { RULES, buildStatement, classify, fingerprintOf, formatAmount, safeSymbol } from "@/lib/statement";
+import { RULES, buildStatement, checkDocument, classify, fingerprintOf, formatAmount, safeSymbol } from "@/lib/statement";
 import type { Payment, PriceBook, PriceQuote, TokenMeta } from "@/lib/types";
 
 const coin: TokenMeta = { mint: "C", symbol: "USDC", name: "USD Coin", coinId: "usd-coin", topPool: null, liquidityUsd: null };
@@ -231,5 +231,55 @@ describe("listed coins that barely trade, and exchange-like payers", () => {
     const s = await buildStatement(input);
     expect("busyPayerMinor" in s.totals).toBe(false);
     expect(s.lines.some((l) => "payerBusy" in l)).toBe(false);
+  });
+});
+
+describe("the document check covers everything a reader is shown", () => {
+  const warned = { ...input, warnings: ["This wallet is very active."] };
+  const edits: [string, (s: Awaited<ReturnType<typeof buildStatement>>) => unknown][] = [
+    ["average month", (s) => ({ ...s, stability: { ...s.stability, averageMonthMinor: s.stability.averageMonthMinor * 100 } })],
+    ["months with income", (s) => ({ ...s, stability: { ...s.stability, monthsWithIncome: 23 } })],
+    ["regular payers", (s) => ({ ...s, stability: { ...s.stability, repeatPayers: [{ sender: "BigCorp", months: 12 }] } })],
+    ["a month's total", (s) => ({ ...s, months: s.months.map((m, i) => (i === 0 ? { ...m, verifiedMinor: m.verifiedMinor + 1 } : m)) })],
+    ["warnings deleted", (s) => ({ ...s, warnings: [] })],
+    ["token renamed", (s) => ({ ...s, lines: s.lines.map((l, i) => (i === 0 ? { ...l, symbol: "BTC" } : l)) })],
+    ["note rewritten", (s) => ({ ...s, lines: s.lines.map((l, i) => (i === 0 ? { ...l, note: "Salary." } : l)) })],
+    ["total", (s) => ({ ...s, totals: { ...s.totals, verifiedMinor: s.totals.verifiedMinor + 1 } })],
+    ["period", (s) => ({ ...s, period: { ...s.period, from: "2020-01-01" } })],
+  ];
+
+  it("passes an untouched statement", async () => {
+    const s = await buildStatement(warned);
+    expect(s.version).toBe(2);
+    expect((await checkDocument(s, null)).ok).toBe(true);
+    expect((await checkDocument(s, s)).ok).toBe(true);
+  });
+
+  it.each(edits)("fails when the %s is edited", async (_name, edit) => {
+    const s = await buildStatement(warned);
+    expect((await checkDocument(edit(s) as typeof s, null)).ok).toBe(false);
+  });
+
+  it("still accepts a statement stamped before version 2, and catches edits to it", async () => {
+    const made = await buildStatement(warned);
+    const { fingerprint: _drop, ...rest } = { ...made, version: 1 as const };
+    const old = { ...rest, fingerprint: await fingerprintOf(rest) };
+    expect((await checkDocument(old, old)).ok).toBe(true);
+    // Monthly figures are recomputed from the payments, whatever the version.
+    expect((await checkDocument({ ...old, stability: { ...old.stability, averageMonthMinor: 1 } }, null)).ok).toBe(false);
+    // Names and warnings were outside the old fingerprint: the kept copy catches those.
+    const renamed = { ...old, lines: old.lines.map((l, i) => (i === 0 ? { ...l, symbol: "BTC" } : l)) };
+    expect((await checkDocument(renamed, old)).ok).toBe(false);
+    expect((await checkDocument({ ...old, warnings: [] }, old)).ok).toBe(false);
+  });
+
+  it("averages a partly read period over the months that were read", async () => {
+    const full = await buildStatement(input);
+    const part = await buildStatement({ ...input, coveredFrom: "2026-11-01" });
+    expect(part.covered).toEqual({ from: "2026-11-01" });
+    expect(part.stability.monthsInPeriod).toBeLessThan(full.stability.monthsInPeriod);
+    expect(part.months[0]!.month).toBe("2026-11");
+    expect((await checkDocument(part, null)).ok).toBe(true);
+    expect((await checkDocument({ ...part, covered: undefined } as typeof part, null)).ok).toBe(false);
   });
 });

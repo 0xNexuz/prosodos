@@ -223,3 +223,15 @@ IMPLEMENTED (70 unit tests, typecheck, build):
 - Long-tail tokens priced from the hour of arrival (pool hourly candles) for up to 24 payments.
 - New optional fields (`payerBusy`, `totals.busyPayerMinor`, `source.at`) are written only when set, so statements stamped earlier still verify.
 OPEN: stamping key is still derived from the CoinGecko key; changing either after stamping invalidates seals. Sample stamps can be repeated (5 a minute per address).
+
+## 2026-12-07 — second outside judging and fixes
+
+Run 2 at 4e34fcd: 62/100 after appeal (report `~/brutal-judge-reports/long-tail/2026-12-07-1000.md`). Confirmed loophole: in a long-form link the monthly summary, token names, notes and warnings could be edited and the check still said genuine; a short link's data could be fetched and repacked that way.
+APPROVED by Eleazar ("fix all you can"). IMPLEMENTED (82 tests, typecheck, build):
+- Statement version 2: the fingerprint also covers months, stability, warnings, and each line's signature, symbol and note. Version 1 statements keep their fingerprint and still verify.
+- `checkDocument`: recomputes total, months and stability from the payments for every version, and compares the copy with the one kept at stamping when there is one. Catches edits to version 1 names and warnings too.
+- `/api/verify?s=<name>&edit=avg` and `&edit=name` demonstrate those edits being caught.
+- Warnings are shown to the checker on the check page and printed on the PDF.
+- Partial statements: `covered.from` records the first day read; monthly figures use that span.
+- README: 4 screenshots (listing limit), payer-check wording corrected; Prices page heading now "Every price comes from CoinGecko."
+NOT fixed: devnet stamp (owner decision); payer trace depth; listed-coin airdrops count unless unticked; video predates these commits; stamping key derived from the CoinGecko key.

@@ -94,12 +94,16 @@ export interface BuildInput {
   newPayers?: string[];
   /** Senders that are very busy wallets, such as exchanges. */
   busyPayers?: string[];
+  /** First day that was actually read, when a very active wallet could not be read in full. */
+  coveredFrom?: string;
   warnings?: string[];
   sample?: boolean;
 }
 
 /** The part of a statement that the fingerprint covers. */
 export function statementBody(s: Omit<Statement, "fingerprint">) {
+  // Version 2 covers everything a reader is shown. Version 1 statements keep their original fingerprint.
+  const full = s.version >= 2;
   return {
     version: s.version,
     sample: s.sample,
@@ -107,6 +111,7 @@ export function statementBody(s: Omit<Statement, "fingerprint">) {
     currency: s.currency,
     period: s.period,
     totals: s.totals,
+    ...(full ? { months: s.months, stability: s.stability, warnings: s.warnings, ...(s.covered ? { covered: s.covered } : {}) } : {}),
     lines: s.lines.map((l) => ({
       id: l.id,
       receivedAt: l.receivedAt,
@@ -122,6 +127,7 @@ export function statementBody(s: Omit<Statement, "fingerprint">) {
       dust: l.dust,
       payerNew: l.payerNew,
       ...(l.payerBusy ? { payerBusy: true } : {}),
+      ...(full ? { signature: l.signature, symbol: l.symbol, note: l.note } : {}),
     })),
   };
 }
@@ -130,8 +136,27 @@ export async function fingerprintOf(s: Omit<Statement, "fingerprint">): Promise<
   return sha256Hex(canonicalJson(statementBody(s)));
 }
 
+/**
+ * Does this copy of a statement hold together? Three questions, in order:
+ * its fingerprint, its sums (total and every monthly figure, recomputed from
+ * the payments), and, when Prosodos kept the stamped copy, whether this is
+ * that copy and not an edited one.
+ */
+export async function checkDocument(s: Statement, stamped: Statement | null): Promise<{ ok: boolean; detail: string; fingerprint: string }> {
+  const { fingerprint: claimed, ...rest } = s;
+  const fingerprint = await fingerprintOf(rest);
+  if (fingerprint !== claimed) return { ok: false, fingerprint, detail: "The figures do not match the statement's fingerprint. Something was changed after it was made." };
+  const sums = summarize(s.lines, s.period, s.covered?.from);
+  if (JSON.stringify(sums.totals) !== JSON.stringify(s.totals)) return { ok: false, fingerprint, detail: "The total does not equal the sum of the payments listed." };
+  if (canonicalJson(sums.months) !== canonicalJson(s.months ?? []) || canonicalJson(sums.stability) !== canonicalJson(s.stability ?? {})) {
+    return { ok: false, fingerprint, detail: "The monthly figures shown do not match the payments listed. Something was changed after the statement was made." };
+  }
+  if (stamped && canonicalJson(stamped) !== canonicalJson(s)) return { ok: false, fingerprint, detail: "This is not the copy Prosodos stamped. Something shown here, such as a name or a warning, was changed." };
+  return { ok: true, fingerprint, detail: "The figures are exactly as they were when the statement was made, and the total and monthly figures add up." };
+}
+
 /** Totals, months and stability, derived only from the lines and the period. */
-export function summarize(lines: StatementLine[], period: Statement["period"]): Pick<Statement, "totals" | "months" | "stability"> {
+export function summarize(lines: StatementLine[], period: Statement["period"], coveredFrom?: string): Pick<Statement, "totals" | "months" | "stability"> {
   const live = lines.filter((l) => l.included && !l.selfLinked && !l.dust);
   const sum = (ls: StatementLine[]) => ls.reduce((t, l) => t + (l.valueMinor ?? 0), 0);
   const counted = live.filter((l) => l.confidence === "solid" && l.valueMinor != null);
@@ -142,7 +167,7 @@ export function summarize(lines: StatementLine[], period: Statement["period"]): 
   const linkedCount = lines.filter((l) => l.included && l.selfLinked && !l.dust).length;
   const dustCount = lines.filter((l) => l.dust).length;
 
-  const byMonth = new Map<string, MonthTotal>(monthsBetween(period.from, period.to).map((m) => [m, { month: m, verifiedMinor: 0, payments: 0 }]));
+  const byMonth = new Map<string, MonthTotal>(monthsBetween(coveredFrom && coveredFrom > period.from ? coveredFrom : period.from, period.to).map((m) => [m, { month: m, verifiedMinor: 0, payments: 0 }]));
   const payerMonths = new Map<string, Set<string>>();
   for (const l of counted) {
     const month = l.receivedAt.slice(0, 7);
@@ -225,13 +250,14 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
   lines.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id));
 
   const draft: Omit<Statement, "fingerprint"> = {
-    version: 1,
+    version: 2,
     sample: input.sample ?? false,
     wallet: input.wallet,
     currency: input.currency.toUpperCase(),
     period: input.period,
     lines,
-    ...summarize(lines, input.period),
+    ...(input.coveredFrom && input.coveredFrom > input.period.from ? { covered: { from: input.coveredFrom } } : {}),
+    ...summarize(lines, input.period, input.coveredFrom),
     warnings: input.warnings ?? [],
   };
   return { ...draft, fingerprint: await fingerprintOf(draft) };
@@ -246,6 +272,6 @@ export async function withExclusions(statement: Statement, excludedIds: Iterable
   const excluded = new Set(excludedIds);
   const lines = statement.lines.map((l) => ({ ...l, included: !excluded.has(l.id) }));
   const { fingerprint: _old, ...rest } = statement;
-  const draft: Omit<Statement, "fingerprint"> = { ...rest, lines, ...summarize(lines, statement.period) };
+  const draft: Omit<Statement, "fingerprint"> = { ...rest, lines, ...summarize(lines, statement.period, statement.covered?.from) };
   return { ...draft, fingerprint: await fingerprintOf(draft) };
 }

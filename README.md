@@ -12,17 +12,13 @@ Built for the Long Tail hackathon (CoinGecko API x Superteam), Consumer Apps wit
 
 ## What it looks like
 
-| Start | A statement from a real mainnet wallet |
+| A statement from a real mainnet wallet | Short link, QR and PDF after stamping |
 |---|---|
-| ![Start page](docs/screens/1-start.jpg) | ![Income statement](docs/screens/2-statement.jpg) |
+| ![Income statement](docs/screens/2-statement.jpg) | ![Share panel](docs/screens/3-share.jpg) |
 
-| Short link, QR and PDF after stamping | What the checker sees |
+| What the checker sees | The same check after someone edits the total |
 |---|---|
-| ![Share panel](docs/screens/3-share.jpg) | ![Check page: genuine](docs/screens/4-check.jpg) |
-
-When someone edits the total, the same check fails:
-
-![Check page after the total was edited](docs/screens/5-edited.jpg)
+| ![Check page: genuine](docs/screens/4-check.jpg) | ![Check page after the total was edited](docs/screens/5-edited.jpg) |
 
 ## Try it in one minute, no wallet needed
 
@@ -49,7 +45,7 @@ npm run dev
 Never commit a real key. `.env*` files are git-ignored; only `.env.example` is tracked. On Vercel, set the same names under Project, Settings, Environment Variables.
 
 ```bash
-npm test             # 70 unit tests
+npm test             # 82 unit tests
 npm run typecheck
 ```
 
@@ -58,7 +54,7 @@ npm run typecheck
 1. **Only money someone else sent.** A balance increase counts only when the wallet did not sign the transaction. Swaps, claims and the owner's own transfers are left out.
 2. **Priced when it arrived.** Listed coins use CoinGecko's daily history directly in the chosen currency. Long-tail tokens use their most active Solana pool: the hour the payment arrived for the most recent payments, the day's close for the rest.
 3. **A listing is not enough.** A coin must actually have traded that day, in size, for its price to count.
-4. **Honest about who paid.** Money that came back from a wallet the owner paid or funded is never counted. Payments from brand-new wallets and from exchange-like wallets are counted but flagged, and the checker is told.
+4. **Honest about who paid.** Money from a wallet the owner paid in the period, or directly funded, is not counted when the payer check finds it. Payments from brand-new wallets and from exchange-like wallets are counted but flagged. The check looks at the 40 biggest payers, one step back; see Known limits.
 
 Every payment gets one tag. Only **Counted** payments are in the headline total.
 
@@ -93,7 +89,7 @@ Every screen that shows this data, and the PDF, carries "Data by CoinGecko API".
 - **Payer checks.** Each of the biggest payers' own history is read, to exclude money that came from a wallet the owner funded, and to flag wallets created shortly before paying and exchange-like wallets.
 - **Proof of ownership.** The owner signs a message with their wallet (Phantom, Solflare, Backpack). It is a signature only: no transaction and no fee.
 - **Public stamp.** The server rebuilds the statement itself and writes its SHA-256 fingerprint to Solana with the Memo program, in a transaction built and signed without an SDK. Prosodos pays the fee.
-- **Check page.** Reads the stamp back, checks the owner's signature, and looks up every counted payment on mainnet again.
+- **Check page.** Recomputes the fingerprint, the total and every monthly figure from the payments, compares the copy with the one Prosodos stamped, reads the stamp back, checks the owner's signature, and looks up counted payments on mainnet again (the first 40). Any warning on a statement is shown to the checker and printed on the PDF.
 
 Stamps are on **devnet** for this submission and are labelled "Solana test network" everywhere. Payment history is always mainnet. `STAMP_NETWORK=mainnet` switches stamping to mainnet once the stamping wallet is funded. `/api/health` shows which network each URL really points at.
 
@@ -101,13 +97,13 @@ Stamps are on **devnet** for this submission and are labelled "Solana test netwo
 
 | Part | Status | Evidence |
 |---|---|---|
-| Statements from real mainnet wallets | Verified live | Public wallets with 48 to 396 transactions over 6 to 24 months built in 2 to 7 seconds (4 Dec) |
+| Statements from real mainnet wallets | Verified live | Ordinary wallets with 48 to 396 transactions over 6 to 24 months built in 2 to 7 seconds (4 Dec). Very busy wallets take about 30 seconds and come back partial |
 | CoinGecko pricing in local currency | Verified live | `/api/health` probes every endpoint; NGN, GBP and USD statements checked |
 | Owner signature, devnet stamp, short link | Verified live | A real wallet was signed for and stamped from a phone on 6 Dec: `/s/jYeneB7VY9F` |
-| Check page and tamper test | Verified live | `/api/verify?s=jYeneB7VY9F` returns `genuine`; with `&edit=1` it returns `problem` |
+| Check page and tamper test | Verified live | `/api/verify?s=jYeneB7VY9F` returns `genuine`; `&edit=1` (total), `&edit=avg` (average month) and `&edit=name` (token name) each return `problem` |
 | PDF download | Verified live (file) | `/api/pdf/jYeneB7VY9F` returns a valid PDF |
-| Spam, look-alike tokens, self-payments, thin coins, exchange-like payers | Unit tested (70 tests) | `npm test` |
-| Very busy wallets | Partial by design | Reading stops after 30 seconds and the statement says what is missing. A shorter period gives a complete one |
+| Spam, look-alike tokens, self-payments, thin coins, exchange-like payers, edited copies | Unit tested (82 tests) | `npm test` |
+| Very busy wallets | Partial by design | Reading stops after 30 seconds. The statement says from which day it could be read, monthly figures cover only that span, and the checker sees the same note |
 | Stamp on mainnet | Built, switched off | Needs real SOL in the stamping wallet |
 
 ## Known limits
