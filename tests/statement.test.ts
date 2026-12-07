@@ -283,3 +283,42 @@ describe("the document check covers everything a reader is shown", () => {
     expect((await checkDocument({ ...part, covered: undefined } as typeof part, null)).ok).toBe(false);
   });
 });
+
+describe("third-round loopholes", () => {
+  it("applies the share-of-trading rule to everything received in a coin that day, so splitting does not help", async () => {
+    // Twenty payments of 4,900 on a day the listed coin traded 50,000: each is under 10%, together they are 196%.
+    const thinDay: PriceBook = { meta: () => coin, usdRate: () => 1, quote: (_m, day) => ({ unitPrice: 1, unitPriceUsd: null, dayVolumeUsd: 50_000, source: { kind: "coin", ref: "some-coin", day, exactDay: true } }) };
+    const split: Payment[] = Array.from({ length: 20 }, (_, i) => p(`sp${i}`, `2026-10-05T10:${String(i).padStart(2, "0")}:00Z`, "C", "4900000000"));
+    const s = await buildStatement({ ...input, payments: split, book: thinDay });
+    expect(s.lines.every((l) => l.confidence === "thin")).toBe(true);
+    expect(s.totals.verifiedMinor).toBe(0);
+    const one = await buildStatement({ ...input, payments: split.slice(0, 1), book: thinDay });
+    expect(one.lines[0]!.confidence).toBe("solid");
+  });
+
+  it("refuses an older statement that arrives without the copy Prosodos kept", async () => {
+    const made = await buildStatement(input);
+    const { fingerprint: _drop, ...rest } = { ...made, version: 1 as const };
+    const old = { ...rest, fingerprint: await fingerprintOf(rest) };
+    const renamed = { ...old, lines: old.lines.map((l, i) => (i === 0 ? { ...l, symbol: "BTC" } : l)) };
+    expect((await checkDocument(renamed, null)).ok).toBe(false);
+    expect((await checkDocument(old, null)).ok).toBe(false);
+    expect((await checkDocument(old, old)).ok).toBe(true);
+  });
+
+  it("keeps a statement checkable after it travels inside a long link", async () => {
+    const { pack, unpack } = await import("@/lib/share");
+    const s = await buildStatement({ ...input, warnings: ["Partly read."] });
+    const back = await unpack(await pack({ statement: s, tx: "x" }));
+    expect((await checkDocument(back.statement, null)).ok).toBe(true);
+    const sample = await sampleStatement([]);
+    expect((await checkDocument((await unpack(await pack({ statement: sample, tx: "x" }))).statement, null)).ok).toBe(true);
+  });
+
+  it("still tells the reader about own-money payments the owner unticked", async () => {
+    const back: Payment[] = [p("o1", "2026-10-05T10:00:00Z", "C", "1000000000", "received", "Friend")];
+    const s = await buildStatement({ ...input, payments: back, paidOut: ["Friend"], excluded: ["o1:C"] });
+    expect(s.lines[0]!.included).toBe(false);
+    expect(s.totals.linkedCount).toBe(1);
+  });
+});

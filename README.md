@@ -45,7 +45,7 @@ npm run dev
 Never commit a real key. `.env*` files are git-ignored; only `.env.example` is tracked. On Vercel, set the same names under Project, Settings, Environment Variables.
 
 ```bash
-npm test             # 82 unit tests
+npm test             # 86 unit tests
 npm run typecheck
 ```
 
@@ -54,14 +54,14 @@ npm run typecheck
 1. **Only money someone else sent.** A balance increase counts only when the wallet did not sign the transaction. Swaps, claims and the owner's own transfers are left out.
 2. **Priced when it arrived.** Listed coins use CoinGecko's daily history directly in the chosen currency. Long-tail tokens use their most active Solana pool: the hour the payment arrived for the most recent payments, the day's close for the rest.
 3. **A listing is not enough.** A coin must actually have traded that day, in size, for its price to count.
-4. **Honest about who paid.** Money from a wallet the owner paid in the period, or directly funded, is not counted when the payer check finds it. Payments from brand-new wallets and from exchange-like wallets are counted but flagged. The check looks at the 40 biggest payers, one step back; see Known limits.
+4. **Honest about who paid.** Money from a wallet the owner paid in the period, or from a short-lived wallet the owner funded, is not counted. A payer wallet with a long history is not traced further back. Payments from brand-new wallets and from exchange-like wallets are counted but flagged. The check looks at the 40 biggest payers, one step back; see Known limits.
 
 Every payment gets one tag. Only **Counted** payments are in the headline total.
 
 | Tag | Rule |
 |---|---|
-| Counted | A coin listed on CoinGecko that traded at least $50,000 that day, where the payment was no more than 10% of the day's trading |
-| Kept separate: smaller token | Not listed, but its Solana pool holds at least $25,000 and the payment was no more than 10% of the pool's trading that day. Shown as a second figure, never in the headline |
+| Counted | A coin listed on CoinGecko that traded at least $50,000 that day, where everything received in that coin that day was no more than 10% of its trading |
+| Kept separate: smaller token | Not listed, but its Solana pool holds at least $25,000 and everything received in that token that day was no more than 10% of the pool's trading. Shown as a second figure, never in the headline |
 | Not counted: thin market | Too little liquidity or trading for the price to be dependable. This includes listed coins that barely traded |
 | Not counted: no price | No dependable price on or shortly before that day |
 | Not counted: your own money | The sender was paid or funded by this wallet |
@@ -102,7 +102,7 @@ Stamps are on **devnet** for this submission and are labelled "Solana test netwo
 | Owner signature, devnet stamp, short link | Verified live | A real wallet was signed for and stamped from a phone on 6 Dec: `/s/jYeneB7VY9F` |
 | Check page and tamper test | Verified live | `/api/verify?s=jYeneB7VY9F` returns `genuine`; `&edit=1` (total), `&edit=avg` (average month) and `&edit=name` (token name) each return `problem` |
 | PDF download | Verified live (file) | `/api/pdf/jYeneB7VY9F` returns a valid PDF |
-| Spam, look-alike tokens, self-payments, thin coins, exchange-like payers, edited copies | Unit tested (82 tests) | `npm test` |
+| Spam, look-alike tokens, self-payments, thin coins, exchange-like payers, edited copies | Unit tested (86 tests) | `npm test` |
 | Very busy wallets | Partial by design | Reading stops after 30 seconds. The statement says from which day it could be read, monthly figures cover only that span, and the checker sees the same note |
 | Stamp on mainnet | Built, switched off | Needs real SOL in the stamping wallet |
 

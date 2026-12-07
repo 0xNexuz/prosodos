@@ -235,3 +235,9 @@ APPROVED by Eleazar ("fix all you can"). IMPLEMENTED (82 tests, typecheck, build
 - Partial statements: `covered.from` records the first day read; monthly figures use that span.
 - README: 4 screenshots (listing limit), payer-check wording corrected; Prices page heading now "Every price comes from CoinGecko."
 NOT fixed: devnet stamp (owner decision); payer trace depth; listed-coin airdrops count unless unticked; video predates these commits; stamping key derived from the CoinGecko key.
+
+## 2026-12-07 — third outside judging and fixes
+
+Run 3 at cc213fe: about 64/100 from the judge (no appeal run). Found by running the code: (A) a payer with 25+ transactions is never traced, yet the check text said none was owner-funded; (B) the 10% volume rule was per payment, so split payments got round it; (C) a version 1 statement repacked with no stamp reference could be edited and still read genuine; (D) the long-link fallback blanked notes, which version 2 fingerprints cover, so it failed its own check; (F) unticking own-money payments hid them from the reader.
+IMPLEMENTED (86 tests, typecheck, build): B per token per day; C version 1 statements must match the kept copy; D long links carry the statement whole; F own-money count ignores ticking; A wording now says long-history payers are not traced. Landing copy "Nothing to install" replaced.
+NOT fixed: A itself (tracing long-history payers), devnet stamp, key derivation, video predates the code.

@@ -33,9 +33,8 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
 }
 
 export async function pack(shared: Shared): Promise<string> {
-  // Notes are explanatory text and not part of the fingerprint, so they stay out of the link.
-  const slim = { ...shared, statement: { ...shared.statement, lines: shared.statement.lines.map((l) => ({ ...l, note: "" })) } };
-  return toB64Url(await pipe(new TextEncoder().encode(JSON.stringify(slim)), new CompressionStream("deflate-raw")));
+  // Everything a reader is shown is covered by the fingerprint, so the link carries the statement whole.
+  return toB64Url(await pipe(new TextEncoder().encode(JSON.stringify(shared)), new CompressionStream("deflate-raw")));
 }
 
 export async function unpack(packed: string): Promise<Shared> {

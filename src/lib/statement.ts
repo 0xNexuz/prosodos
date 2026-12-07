@@ -151,6 +151,8 @@ export async function checkDocument(s: Statement, stamped: Statement | null): Pr
   if (canonicalJson(sums.months) !== canonicalJson(s.months ?? []) || canonicalJson(sums.stability) !== canonicalJson(s.stability ?? {})) {
     return { ok: false, fingerprint, detail: "The monthly figures shown do not match the payments listed. Something was changed after the statement was made." };
   }
+  // A statement made before version 2 has names and warnings outside its fingerprint, so only the kept copy can vouch for them.
+  if (!stamped && (s.version ?? 1) < 2) return { ok: false, fingerprint, detail: "This older statement can only be checked through its original short link, where Prosodos compares it with the copy it stamped." };
   if (stamped && canonicalJson(stamped) !== canonicalJson(s)) return { ok: false, fingerprint, detail: "This is not the copy Prosodos stamped. Something shown here, such as a name or a warning, was changed." };
   return { ok: true, fingerprint, detail: "The figures are exactly as they were when the statement was made, and the total and monthly figures add up." };
 }
@@ -164,7 +166,8 @@ export function summarize(lines: StatementLine[], period: Statement["period"], c
   const marketMinor = sum(live.filter((l) => l.confidence === "market"));
   const thinMinor = sum(live.filter((l) => l.confidence === "thin"));
   const unpricedCount = live.filter((l) => l.confidence === "unpriced").length;
-  const linkedCount = lines.filter((l) => l.included && l.selfLinked && !l.dust).length;
+  // Counted whether or not the owner unticked them, so a reader always sees how much looked like the owner's own money.
+  const linkedCount = lines.filter((l) => l.selfLinked && !l.dust).length;
   const dustCount = lines.filter((l) => l.dust).length;
 
   const byMonth = new Map<string, MonthTotal>(monthsBetween(coveredFrom && coveredFrom > period.from ? coveredFrom : period.from, period.to).map((m) => [m, { month: m, verifiedMinor: 0, payments: 0 }]));
@@ -208,6 +211,9 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
   const busyPayers = new Set(input.busyPayers ?? []);
   const lines: StatementLine[] = [];
 
+  // First pass: what each payment is worth, and how much of each token arrived on each day.
+  const priced = [];
+  const dayTotalUsd = new Map<string, number>();
   for (const p of input.payments) {
     // Only money someone else sent. Swaps and the owner's own moves are not income.
     if (p.kind !== "received") continue;
@@ -222,7 +228,14 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
     const valueUsd = quote?.unitPriceUsd != null ? amountNum * quote.unitPriceUsd : null;
     const rate = input.book.usdRate?.(quote?.source.day ?? day) ?? null;
     const worthUsd = valueUsd ?? (value != null && rate ? value / rate : null);
-    const { confidence, note } = classify(meta, quote, worthUsd);
+    const key = `${p.mint}|${quote?.source.day ?? day}`;
+    if (worthUsd != null) dayTotalUsd.set(key, (dayTotalUsd.get(key) ?? 0) + worthUsd);
+    priced.push({ p, meta, quote, amount, value, worthUsd, key });
+  }
+
+  for (const { p, meta, quote, amount, value, worthUsd, key } of priced) {
+    // The share-of-trading test uses everything received in that token that day, so splitting a payment does not get round it.
+    const { confidence, note } = classify(meta, quote, worthUsd == null ? null : (dayTotalUsd.get(key) ?? worthUsd));
     const dust = worthUsd != null && worthUsd < RULES.dustUsd;
     const id = `${p.signature}:${p.mint}`;
 

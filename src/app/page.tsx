@@ -196,7 +196,7 @@ export default function Home() {
               <h1>
                 Paid in crypto? <span className="red">Prove</span> what you earn.
               </h1>
-              <p className="lede">An income statement in your own currency that a landlord, bank or embassy can check for themselves. Nothing to install, and we never ask for access to your money.</p>
+              <p className="lede">An income statement in your own currency that a landlord, bank or embassy can check for themselves. No account to create, and we never ask for access to your money.</p>
               <div className="hero-cta">
                 <button type="button" className="btn" onClick={goMake}>
                   Make my statement
