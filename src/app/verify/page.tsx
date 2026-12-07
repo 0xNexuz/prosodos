@@ -34,6 +34,8 @@ export default function VerifyPage() {
   const [busy, setBusy] = useState(true);
   const [empty, setEmpty] = useState(false);
   const [pasted, setPasted] = useState("");
+  /** Set when the statement was opened by its short link, which is what the PDF is filed under. */
+  const [shortId, setShortId] = useState<string | null>(null);
 
   async function check(payload: Shared) {
     setBusy(true);
@@ -92,6 +94,7 @@ export default function VerifyPage() {
         const body = await res.json();
         if (!res.ok) throw new Error(body.error ?? "This link could not be opened.");
         setShared(body as Shared);
+        setShortId(id);
         return check(body as Shared);
       })
       .catch((e) => {
@@ -206,6 +209,14 @@ export default function VerifyPage() {
                 </a>
                 .
               </p>
+            )}
+            {shortId && !tampered && result.verdict !== "problem" && (
+              <div className="share-actions">
+                <a className="btn" href={`/api/pdf/${encodeURIComponent(shortId)}`} download>
+                  Download PDF
+                </a>
+                <p className="prove-small">The PDF carries this link and a square to scan, so a printed copy can be checked the same way.</p>
+              </div>
             )}
           </section>
         )}

@@ -253,3 +253,5 @@ UNVERIFIED: a fresh stamp on the live site after the storage change (needs a bro
 2026-12-07: Added "Your recent statements": statements stamped in a browser are remembered on that device (localStorage, max 12, no account) and listed on the make page and the empty check page with Copy link, Open check, Download PDF and Remove. IMPLEMENTED and checked locally in a browser at 1280 and 390 wide; 93 tests pass. Not cross-device by design (owner decision: no wallet sign-in yet).
 
 2026-12-07: Audit fixes: shared-device warning and "Clear this list" on Your recent statements; browser list name rule matches the server (8 to 16); README test count 93. VERIFIED live: stamp e3sEZs6zrcK (version 2, tx 4FfBYMS…, devnet) returns genuine with an exchange-like payer note, and its PDF route returns a PDF. Eleazar confirmed the recent list and PDF work on his device.
+
+2026-12-07: Check page now offers Download PDF when opened by a short link and the verdict is not a problem (Eleazar reported it was missing there). Checked locally at 390 wide with a genuine and a failed result.
