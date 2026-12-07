@@ -483,3 +483,4 @@ h2 { font-size: clamp(2rem, 5vw, 3.4rem); max-width: 18ch; }
 .why-wallet ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.9375rem; }
 .share-actions a.btn { display: inline-flex; align-items: center; text-decoration: none; min-height: 48px; }
 .from-original { color: var(--red); }
+.sheet-foot a, footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

@@ -99,3 +99,38 @@ describe("day helpers", () => {
     expect(lookup(undefined, "2026-11-03")).toBeNull();
   });
 });
+
+describe("hour pricing and listed-coin volume", () => {
+  const at = ts("2026-11-03T14:20:00Z");
+  const hourStart = ts("2026-11-03T14:00:00Z");
+  const day = () => json({ data: { attributes: { ohlcv_list: [[ts("2026-11-03T00:00:00Z"), 1, 1, 1, 2, 80_000]] } } });
+
+  it("prices a long-tail payment from the hour it arrived", async () => {
+    const { cg, calls } = fakeCoinGecko({ "/tokens/multi/": multi, "/market_chart/range": chart, "/ohlcv/hour": () => json({ data: { attributes: { ohlcv_list: [[hourStart, 3, 3, 3, 3, 900]] } } }), "/ohlcv/day": day });
+    const { book } = await buildPriceBook(cg, [LONGTAIL], ts("2026-11-01T00:00:00Z"), ts("2026-11-05T00:00:00Z"), "usd", [{ mint: LONGTAIL, at }]);
+    const q = book.quote(LONGTAIL, "2026-11-03", at)!;
+    expect(q.unitPriceUsd).toBe(3);
+    expect(q.source.at).toBe("2026-11-03T14");
+    expect(q.dayVolumeUsd).toBe(80_000);
+    const hourCall = calls.find((c) => c.url.pathname.includes("/ohlcv/hour"))!;
+    expect(hourCall.url.searchParams.get("before_timestamp")).toBe(String(hourStart + 3600));
+    // Without the arrival time, the daily close is used.
+    expect(book.quote(LONGTAIL, "2026-11-03")!.unitPriceUsd).toBe(2);
+  });
+
+  it("falls back to the day when the nearest hour candle is stale", async () => {
+    const { cg } = fakeCoinGecko({ "/tokens/multi/": multi, "/market_chart/range": chart, "/ohlcv/hour": () => json({ data: { attributes: { ohlcv_list: [[hourStart - 9 * 3600, 3, 3, 3, 3, 900]] } } }), "/ohlcv/day": day });
+    const { book } = await buildPriceBook(cg, [LONGTAIL], ts("2026-11-01T00:00:00Z"), ts("2026-11-05T00:00:00Z"), "usd", [{ mint: LONGTAIL, at }]);
+    const q = book.quote(LONGTAIL, "2026-11-03", at)!;
+    expect(q.unitPriceUsd).toBe(2);
+    expect(q.source.at).toBeUndefined();
+  });
+
+  it("carries a listed coin's traded volume in dollars", async () => {
+    const d = Date.parse("2026-11-03T00:00:00Z");
+    const withVolume = (url: URL) => json({ prices: [[d, url.searchParams.get("vs_currency") === "ngn" ? 1500 : 1]], total_volumes: [[d, url.searchParams.get("vs_currency") === "ngn" ? 30_000_000 : 20_000]] });
+    const { cg } = fakeCoinGecko({ "/tokens/multi/": multi, "/market_chart/range": withVolume, "/ohlcv/day": day });
+    const { book } = await buildPriceBook(cg, ["UsdcMint"], ts("2026-11-01T00:00:00Z"), ts("2026-11-05T00:00:00Z"), "ngn");
+    expect(book.quote("UsdcMint", "2026-11-03")!.dayVolumeUsd).toBe(20_000);
+  });
+});

@@ -253,6 +253,7 @@ export default function VerifyPage() {
                         <span className="line-sub">
                           {longDate(l.receivedAt)} · from {shortAddress(l.sender)}
                           {l.payerNew && <em className="chip"> New payer wallet</em>}
+                          {l.payerBusy && <em className="chip"> Exchange-like wallet</em>}
                         </span>
                       </div>
                     </li>
@@ -263,7 +264,7 @@ export default function VerifyPage() {
               <p>
                 Statement fingerprint: <span className="mono">{s.fingerprint}</span>
               </p>
-              <p>A statement shows payments a wallet received. It does not say who the payer was or why they paid. Payments read from Solana. Price data by CoinGecko.</p>
+              <p>A statement shows payments a wallet received. It does not say who the payer was or why they paid. Payments read from Solana. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Data by CoinGecko API</a>.</p>
             </footer>
           </article>
         )}

@@ -110,7 +110,8 @@ export async function POST(req: Request) {
     // 5. payers: not pass or fail, but something a careful reader should know.
     const headline = counted.filter((l) => l.confidence === "solid");
     const fresh = headline.filter((l) => l.payerNew).length;
-    const payers: Check = s.sample && fresh === 0 ? { ok: null, detail: "Sample payers are invented." } : fresh === 0 ? { ok: true, detail: "None of the counted payments came from a wallet created shortly before it paid, and none came from a wallet this person funded." } : { ok: null, detail: `${fresh} of ${headline.length} counted payments came from a payer wallet created less than 30 days before it paid. That can be a new client. It is worth asking who they are.` };
+    const busy = headline.filter((l) => l.payerBusy).length;
+    const payers: Check = s.sample && fresh === 0 ? { ok: null, detail: "Sample payers are invented." } : busy > 0 && fresh === 0 ? { ok: null, detail: `${busy} of ${headline.length} counted payments came from exchange-like wallets. That can be an employer paying from an exchange, or this person's own withdrawal. It is worth asking which.` } : fresh === 0 ? { ok: true, detail: "The biggest payers were looked into. None was a wallet created shortly before it paid, an exchange-like wallet, or a wallet this person paid or directly funded." } : { ok: null, detail: `${fresh} of ${headline.length} counted payments came from a payer wallet created less than 30 days before it paid. That can be a new client. It is worth asking who they are.` };
 
     const checks = { document, stamp, owner, payments, payers };
     const anyFail = Object.values(checks).some((c) => c.ok === false);

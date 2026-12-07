@@ -44,7 +44,7 @@ export interface PriceQuote {
   unitPrice: number;
   /** Price of one whole token in USD, when the source is a DEX pool. */
   unitPriceUsd: number | null;
-  /** USD traded in the source pool that day, when the source is a DEX pool. */
+  /** USD traded that day: in the source pool for a long-tail token, across all markets for a listed coin. */
   dayVolumeUsd: number | null;
   source: {
     kind: "coin" | "pool";
@@ -54,13 +54,16 @@ export interface PriceQuote {
     day: string;
     /** False when the receipt day had no data and an earlier day was used. */
     exactDay: boolean;
+    /** Set when a long-tail token was priced from the hour it arrived (ISO hour, UTC). */
+    at?: string;
   };
 }
 
 /** Everything the statement builder needs to know about prices. */
 export interface PriceBook {
   meta(mint: string): TokenMeta | undefined;
-  quote(mint: string, day: string): PriceQuote | null;
+  /** `at` is the unix second the payment arrived, used to price long-tail tokens by the hour. */
+  quote(mint: string, day: string, at?: number): PriceQuote | null;
   /** How much of the statement currency one US dollar bought that day, when known. */
   usdRate?(day: string): number | null;
 }
@@ -89,6 +92,8 @@ export interface StatementLine {
   selfLinked: boolean;
   /** True when the payment was worth under 10 US cents. Usually spam, so it is never counted. */
   dust: boolean;
+  /** True when the sender is a very busy wallet, such as an exchange. Counted, but the reader is told. */
+  payerBusy?: boolean;
   /** True when the sender's wallet was first used less than 30 days before it paid. Counted, but pointed out. */
   payerNew: boolean;
 }
@@ -119,6 +124,8 @@ export interface Statement {
     dustCount: number;
     /** How much of the headline came from recently created payer wallets. */
     newPayerMinor: number;
+    /** Counted money that came from very busy wallets such as exchanges. Present only when above zero. */
+    busyPayerMinor?: number;
     /** Sum of included lines priced from thin markets. Shown, never added in. */
     thinMinor: number;
     unpricedCount: number;

@@ -11,6 +11,8 @@ export const RULES = {
   minLiquidityUsd: 25_000,
   /** A payment worth more than this share of the pool's volume that day is "thin". */
   maxShareOfDayVolume: 0.1,
+  /** A listed coin must trade at least this much (USD) on the day, or its reference price is not dependable. */
+  minListedVolumeUsd: 50_000,
   /** A transfer worth less than this (USD) is spam dust and is never counted. */
   dustUsd: 0.1,
 } as const;
@@ -41,14 +43,24 @@ export function safeSymbol(meta: TokenMeta | undefined): string {
 export function classify(meta: TokenMeta | undefined, quote: PriceQuote | null, valueUsd: number | null): { confidence: Confidence; note: string } {
   if (!meta || !quote) return { confidence: "unpriced", note: "No reliable market price was found for this token on that day." };
   const dated = quote.source.exactDay ? "" : ` Priced from ${quote.source.day}, the closest earlier day with data.`;
-  if (quote.source.kind === "coin") return { confidence: "solid", note: `Listed on CoinGecko; daily reference price.${dated}` };
+  if (quote.source.kind === "coin") {
+    // A listing alone is not enough: the coin must actually have traded that day, in size.
+    if (quote.dayVolumeUsd != null && quote.dayVolumeUsd < RULES.minListedVolumeUsd) {
+      return { confidence: "thin", note: `Listed on CoinGecko, but almost none of it traded that day, so its price is not dependable.${dated}` };
+    }
+    if (quote.dayVolumeUsd != null && valueUsd != null && valueUsd > quote.dayVolumeUsd * RULES.maxShareOfDayVolume) {
+      return { confidence: "thin", note: `Listed on CoinGecko, but this payment was large compared with what traded that day, so it could not have been sold near this price.${dated}` };
+    }
+    return { confidence: "solid", note: `Listed on CoinGecko; daily reference price.${dated}` };
+  }
   if (meta.liquidityUsd == null || meta.liquidityUsd < RULES.minLiquidityUsd) {
     return { confidence: "thin", note: `Very little money is available to trade this token, so its price is not dependable.${dated}` };
   }
   if (valueUsd != null && (quote.dayVolumeUsd == null || valueUsd > quote.dayVolumeUsd * RULES.maxShareOfDayVolume)) {
     return { confidence: "thin", note: `This payment was large compared with what traded that day, so it could not have been sold near this price.${dated}` };
   }
-  return { confidence: "market", note: `Not a listed coin. Priced from its most active Solana market that day and kept as a separate figure.${dated}` };
+  const when = quote.source.at ? "in the hour it arrived" : "that day";
+  return { confidence: "market", note: `Not a listed coin. Priced from its most active Solana market ${when} and kept as a separate figure.${dated}` };
 }
 
 function monthsBetween(from: string, to: string): string[] {
@@ -80,6 +92,8 @@ export interface BuildInput {
   paidOut?: string[];
   /** Senders whose wallet was created shortly before paying. */
   newPayers?: string[];
+  /** Senders that are very busy wallets, such as exchanges. */
+  busyPayers?: string[];
   warnings?: string[];
   sample?: boolean;
 }
@@ -107,6 +121,7 @@ export function statementBody(s: Omit<Statement, "fingerprint">) {
       selfLinked: l.selfLinked,
       dust: l.dust,
       payerNew: l.payerNew,
+      ...(l.payerBusy ? { payerBusy: true } : {}),
     })),
   };
 }
@@ -135,15 +150,17 @@ export function summarize(lines: StatementLine[], period: Statement["period"]): 
     if (!mt) continue;
     mt.verifiedMinor += l.valueMinor ?? 0;
     mt.payments += 1;
-    if (l.sender) {
+    // A very busy wallet, such as an exchange, is not a "regular payer": it could be the owner's own withdrawal.
+    if (l.sender && !l.payerBusy) {
       if (!payerMonths.has(l.sender)) payerMonths.set(l.sender, new Set());
       payerMonths.get(l.sender)!.add(month);
     }
   }
   const months = [...byMonth.values()];
+  const busyPayerMinor = sum(counted.filter((l) => l.payerBusy));
 
   return {
-    totals: { verifiedMinor, marketMinor, thinMinor, unpricedCount, linkedCount, dustCount, newPayerMinor: sum(counted.filter((l) => l.payerNew)) },
+    totals: { verifiedMinor, marketMinor, thinMinor, unpricedCount, linkedCount, dustCount, newPayerMinor: sum(counted.filter((l) => l.payerNew)), ...(busyPayerMinor > 0 ? { busyPayerMinor } : {}) },
     months,
     stability: {
       monthsInPeriod: months.length,
@@ -163,6 +180,7 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
   const excluded = new Set(input.excluded ?? []);
   const paidOut = new Set(input.paidOut ?? []);
   const newPayers = new Set(input.newPayers ?? []);
+  const busyPayers = new Set(input.busyPayers ?? []);
   const lines: StatementLine[] = [];
 
   for (const p of input.payments) {
@@ -172,14 +190,14 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
     if (day < input.period.from || day > input.period.to) continue;
 
     const meta = input.book.meta(p.mint);
-    const quote = input.book.quote(p.mint, day);
+    const quote = input.book.quote(p.mint, day, p.blockTime);
     const amount = formatAmount(p.rawAmount, p.decimals);
     const amountNum = Number(amount);
     const value = quote ? amountNum * quote.unitPrice : null;
     const valueUsd = quote?.unitPriceUsd != null ? amountNum * quote.unitPriceUsd : null;
-    const { confidence, note } = classify(meta, quote, valueUsd);
     const rate = input.book.usdRate?.(quote?.source.day ?? day) ?? null;
     const worthUsd = valueUsd ?? (value != null && rate ? value / rate : null);
+    const { confidence, note } = classify(meta, quote, worthUsd);
     const dust = worthUsd != null && worthUsd < RULES.dustUsd;
     const id = `${p.signature}:${p.mint}`;
 
@@ -200,6 +218,7 @@ export async function buildStatement(input: BuildInput): Promise<Statement> {
       selfLinked: p.sender != null && paidOut.has(p.sender),
       dust,
       payerNew: p.sender != null && newPayers.has(p.sender),
+      ...(p.sender != null && busyPayers.has(p.sender) ? { payerBusy: true } : {}),
     });
   }
 

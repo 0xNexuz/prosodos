@@ -14,23 +14,29 @@ const fund = (from: string, to: string): ParsedTx => ({
 
 describe("payer profile", () => {
   it("treats a wallet with a long history as established, without tracing it", () => {
-    const p = profileFrom("Client", Array.from({ length: 25 }, (_, i) => sig(i, 5000 - i)), 25, []);
-    expect(p).toEqual({ established: true, firstSeen: null, fundedBy: [] });
+    const p = profileFrom("Client", Array.from({ length: 25 }, (_, i) => sig(i, 90 * DAY - i * DAY)), 25, []);
+    expect(p).toEqual({ established: true, firstSeen: null, fundedBy: [], busy: false });
   });
+  it("spots an exchange-like wallet: its latest 25 transactions all happened within the hour", () => {
+    const p = profileFrom("Exchange", Array.from({ length: 25 }, (_, i) => sig(i, 90 * DAY - i * 20)), 25, []);
+    expect(p.busy).toBe(true);
+    expect(p.established).toBe(true);
+  });
+
   it("finds when a short-lived wallet was first used and who funded it", () => {
     const p = profileFrom("Middle", [sig(3, 3000), sig(2, 2000), sig(1, 1000)], 25, [fund("Me", "Middle")]);
-    expect(p).toEqual({ established: false, firstSeen: 1000, fundedBy: ["Me"] });
+    expect(p).toEqual({ established: false, firstSeen: 1000, fundedBy: ["Me"], busy: false });
   });
 });
 
 describe("judging payers", () => {
   const start = 100 * DAY;
   const profiles = new Map<string, PayerProfile>([
-    ["LongClient", { established: true, firstSeen: null, fundedBy: [] }],
-    ["FundedByMe", { established: false, firstSeen: start, fundedBy: ["Me"] }],
-    ["FundedByMyOtherWallet", { established: false, firstSeen: start, fundedBy: ["Second"] }], // Me -> Second -> this -> Me
-    ["BrandNew", { established: false, firstSeen: start, fundedBy: ["Stranger"] }],
-    ["QuietButOld", { established: false, firstSeen: start - 400 * DAY, fundedBy: ["Stranger"] }],
+    ["LongClient", { established: true, firstSeen: null, fundedBy: [], busy: false }],
+    ["FundedByMe", { established: false, firstSeen: start, fundedBy: ["Me"], busy: false }],
+    ["FundedByMyOtherWallet", { established: false, firstSeen: start, fundedBy: ["Second"], busy: false }], // Me -> Second -> this -> Me
+    ["BrandNew", { established: false, firstSeen: start, fundedBy: ["Stranger"], busy: false }],
+    ["QuietButOld", { established: false, firstSeen: start - 400 * DAY, fundedBy: ["Stranger"], busy: false }],
   ]);
   const firstPaid = new Map([...profiles.keys()].map((k) => [k, start + 5 * DAY] as const));
 
@@ -82,5 +88,18 @@ describe("short links", () => {
     expect(a).not.toBe(shortId("5rVJF8952NcpqzuGGTTWJtQchs6hbmwbU6JnWRJYRoV8"));
     expect(ID_RE.test(a)).toBe(true);
     expect(ID_RE.test("../health/probe")).toBe(false);
+  });
+});
+
+describe("exchange-like payers", () => {
+  it("reports busy payers separately from new and linked ones", () => {
+    const profiles = new Map<string, PayerProfile>([
+      ["Exchange", { established: true, firstSeen: null, fundedBy: [], busy: true }],
+      ["Client", { established: true, firstSeen: null, fundedBy: [], busy: false }],
+    ]);
+    const j = judgePayers(profiles, new Map([["Exchange", 200 * DAY], ["Client", 200 * DAY]]), new Set(["Me"]));
+    expect(j.busyPayers).toEqual(["Exchange"]);
+    expect(j.linked).toEqual([]);
+    expect(j.newPayers).toEqual([]);
   });
 });

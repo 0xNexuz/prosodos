@@ -8,6 +8,8 @@ export interface PayerProfile {
   firstSeen: number | null;
   /** Who put money into the payer wallet in its earliest transactions. */
   fundedBy: string[];
+  /** True when the wallet's latest transactions all fall within one hour: an exchange, a payment service or a bot. */
+  busy: boolean;
 }
 
 interface SigInfo {
@@ -16,13 +18,19 @@ interface SigInfo {
   err: unknown;
 }
 
+/** A wallet whose latest 25 transactions fit inside this window is far busier than any person. */
+export const BUSY_WINDOW_SEC = 3600;
+
 /** Pure: read a payer's profile from its signature list (newest first) and its earliest transactions. */
 export function profileFrom(payer: string, sigs: SigInfo[], depth: number, earliest: ParsedTx[]): PayerProfile {
-  if (sigs.length >= depth) return { established: true, firstSeen: null, fundedBy: [] };
   const times = sigs.map((s) => s.blockTime).filter((t): t is number => t != null);
+  if (sigs.length >= depth) {
+    const busy = times.length >= depth && Math.max(...times) - Math.min(...times) < BUSY_WINDOW_SEC;
+    return { established: true, firstSeen: null, fundedBy: [], busy };
+  }
   const fundedBy = new Set<string>();
   for (const tx of earliest) for (const p of extractIncoming(tx, payer)) if (p.sender) fundedBy.add(p.sender);
-  return { established: false, firstSeen: times.length ? Math.min(...times) : null, fundedBy: [...fundedBy] };
+  return { established: false, firstSeen: times.length ? Math.min(...times) : null, fundedBy: [...fundedBy], busy: false };
 }
 
 /**
@@ -33,7 +41,7 @@ export function profileFrom(payer: string, sigs: SigInfo[], depth: number, earli
  *
  * One call per payer, plus up to `trace` more for short-lived ones.
  */
-export async function profilePayers(rpc: SolanaRpc, payers: string[], opts: { max?: number; depth?: number; trace?: number; workers?: number } = {}): Promise<{ profiles: Map<string, PayerProfile>; skipped: number }> {
+export async function profilePayers(rpc: SolanaRpc, payers: string[], opts: { max?: number; depth?: number; trace?: number; workers?: number; deadline?: number } = {}): Promise<{ profiles: Map<string, PayerProfile>; skipped: number }> {
   const max = opts.max ?? 12;
   const depth = opts.depth ?? 25;
   const trace = opts.trace ?? 3;
@@ -42,6 +50,7 @@ export async function profilePayers(rpc: SolanaRpc, payers: string[], opts: { ma
   let cursor = 0;
   const worker = async () => {
     for (;;) {
+      if (opts.deadline != null && Date.now() > opts.deadline) return;
       const payer = chosen[cursor++];
       if (!payer) return;
       try {
@@ -70,12 +79,14 @@ export const NEW_PAYER_DAYS = 30;
  * Pure: decide what each payer profile means for the statement.
  * `own` is the wallet itself plus everyone it paid in the period.
  */
-export function judgePayers(profiles: Map<string, PayerProfile>, firstPaid: Map<string, number>, own: Set<string>): { linked: string[]; newPayers: string[] } {
+export function judgePayers(profiles: Map<string, PayerProfile>, firstPaid: Map<string, number>, own: Set<string>): { linked: string[]; newPayers: string[]; busyPayers: string[] } {
   const linked: string[] = [];
   const newPayers: string[] = [];
+  const busyPayers: string[] = [];
   for (const [payer, profile] of profiles) {
+    if (profile.busy) busyPayers.push(payer);
     if (profile.fundedBy.some((f) => own.has(f))) linked.push(payer);
     else if (!profile.established && profile.firstSeen != null && (firstPaid.get(payer) ?? 0) - profile.firstSeen < NEW_PAYER_DAYS * 86_400) newPayers.push(payer);
   }
-  return { linked, newPayers };
+  return { linked, newPayers, busyPayers };
 }

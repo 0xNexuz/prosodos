@@ -70,6 +70,7 @@ function Line({ line, currency, sample, index, onToggle }: { line: StatementLine
           <span className="line-sub">
             {day} · from {shortAddress(line.sender)}
             {line.payerNew && !line.selfLinked && <em className="chip"> New payer wallet</em>}
+            {line.payerBusy && !line.selfLinked && <em className="chip"> Exchange-like wallet</em>}
           </span>
           <span className={`pill ${line.selfLinked ? "linked" : line.confidence}`}>{!line.included ? "Left out by you" : line.selfLinked ? "Not counted: your own money" : TAG[line.confidence]}</span>
         </div>
@@ -78,6 +79,7 @@ function Line({ line, currency, sample, index, onToggle }: { line: StatementLine
         <summary>Why this value?</summary>
         {line.selfLinked && <p>This sender was paid or funded by your own wallet, directly or through a wallet you paid, so this looks like your own money coming back. It is never counted.</p>}
         {line.payerNew && !line.selfLinked && <p>The wallet that paid this was first used less than 30 days before it paid you. It is counted, and anyone checking the statement is told, so be ready to say who this payer is.</p>}
+        {line.payerBusy && !line.selfLinked && <p>The wallet that sent this is extremely busy, the way an exchange or payment service is. It is counted, but it could also be your own withdrawal, so anyone checking is told. Untick it if it was your own money.</p>}
         <p>{line.note}</p>
         <p>Price source: {sourceText(line)}</p>
         {line.unitPrice != null && (
@@ -161,6 +163,11 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
             {notCounted > 0 && ` ${notCounted} more ${notCounted === 1 ? "was" : "were"} received but not counted.`}
             {totals.dustCount > 0 && ` ${totals.dustCount} tiny ${totals.dustCount === 1 ? "transfer" : "transfers"} worth under 10 US cents ${totals.dustCount === 1 ? "is" : "are"} left out as spam.`}
           </p>
+          {(totals.busyPayerMinor ?? 0) > 0 && (
+            <p className="also caution">
+              <strong>{money(totals.busyPayerMinor ?? 0, currency)}</strong> of this came from exchange-like wallets. That can be an employer paying from an exchange, or your own withdrawal. Checkers are told.
+            </p>
+          )}
           {totals.newPayerMinor > 0 && (
             <p className="also caution">
               <strong>{money(totals.newPayerMinor, currency)}</strong> of this came from payer wallets created shortly before they paid. Checkers are told.
@@ -224,7 +231,7 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
               <circle cx="60" cy="60" r="33" />
               <text>
                 <textPath href="#seal-arc" startOffset="0">
-                  PRICED WITH COINGECKO DATA · READ FROM SOLANA ·
+                  DATA BY COINGECKO API · READ FROM SOLANA ·
                 </textPath>
               </text>
               <path d="M46 61 l9 9 l19 -21" className="seal-tick" />
@@ -280,7 +287,7 @@ export function StatementView({ statement, onToggle }: { statement: Statement; o
         <p>
           Statement fingerprint: <span className="mono">{statement.fingerprint}</span>
         </p>
-        <p>This code and the barcode change if any figure above is changed. Payments read from Solana. Price data by CoinGecko.</p>
+        <p>This code and the barcode change if any figure above is changed. Payments read from Solana. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Data by CoinGecko API</a>.</p>
         <p>This statement lists payments received. It is not a tax document.</p>
       </footer>
     </article>

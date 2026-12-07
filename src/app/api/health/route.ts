@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 // Wrapped SOL: a token every Solana market data source knows.
-const USDC = "So11111111111111111111111111111111111111112";
+const WSOL = "So11111111111111111111111111111111111111112";
 
 type Probe = { ok: boolean; detail: string };
 const probe = async (fn: () => Promise<string>): Promise<Probe> => {
@@ -47,7 +47,7 @@ export async function GET(req: Request) {
     const stamping = await probe(async () => `${anchorAddress()} holds ${await anchorBalanceSol()} SOL on ${stampNetwork()}`);
 
     const token = await probe(async () => {
-      const r = await coinGecko().get<{ data?: { attributes?: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } }[] }>(`/onchain/networks/solana/tokens/multi/${USDC}`, { include: "top_pools" });
+      const r = await coinGecko().get<{ data?: { attributes?: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } }[] }>(`/onchain/networks/solana/tokens/multi/${WSOL}`, { include: "top_pools" });
       const t = r.data?.[0];
       topPool = (t?.relationships?.top_pools?.data?.[0]?.id ?? "").replace(/^solana_/, "");
       const a = t?.attributes ?? {};
@@ -59,7 +59,7 @@ export async function GET(req: Request) {
       return `symbol=${String(a.symbol)} coingecko_coin_id=${String(a.coingecko_coin_id)} total_reserve_in_usd=${a.total_reserve_in_usd == null ? "null" : "present"} top_pool=${topPool ? "present" : "missing"}`;
     });
     const single = await probe(async () => {
-      const r = await coinGecko().get<{ data?: { attributes?: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } } }>(`/onchain/networks/solana/tokens/${USDC}`, { include: "top_pools" });
+      const r = await coinGecko().get<{ data?: { attributes?: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } } }>(`/onchain/networks/solana/tokens/${WSOL}`, { include: "top_pools" });
       const a = r.data?.attributes ?? {};
       if (!topPool) topPool = (r.data?.relationships?.top_pools?.data?.[0]?.id ?? "").replace(/^solana_/, "");
       if (!r.data?.attributes) throw new Error("no token in response");
@@ -80,7 +80,7 @@ export async function GET(req: Request) {
     });
     const pool = await probe(async () => {
       if (!topPool) throw new Error("no pool to test with");
-      const r = await coinGecko().get<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${topPool}/ohlcv/day`, { before_timestamp: now, limit: 5, currency: "usd", token: USDC });
+      const r = await coinGecko().get<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${topPool}/ohlcv/day`, { before_timestamp: now, limit: 5, currency: "usd", token: WSOL });
       const c = r.data?.attributes?.ohlcv_list ?? [];
       if (c.length === 0) throw new Error("no candles in response");
       return `${c.length} daily candles; latest close ${Number(c[0]![4]).toFixed(4)} USD, volume ${Math.round(Number(c[0]![5]))} USD`;

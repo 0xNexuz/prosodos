@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isSolanaAddress } from "@/lib/base58";
-import { extractIncoming, type ParsedTx } from "@/lib/solana/incoming";
+import { collectIncoming, extractIncoming, type ParsedTx } from "@/lib/solana/incoming";
+import type { SolanaRpc } from "@/lib/solana/rpc";
 import { SOL_MINT } from "@/lib/types";
 
 const WALLET = "WalletOwner";
@@ -78,5 +79,46 @@ describe("isSolanaAddress", () => {
     expect(isSolanaAddress("So1111111111111111111111111111111111111111O")).toBe(false);
     expect(isSolanaAddress("short")).toBe(false);
     expect(isSolanaAddress("")).toBe(false);
+  });
+});
+
+describe("collectIncoming under pressure", () => {
+  const WALLET = "Me";
+  const txFor = (sig: string): ParsedTx => ({
+    blockTime: 1000,
+    transaction: { signatures: [sig], message: { accountKeys: [{ pubkey: "Client", signer: true }, { pubkey: WALLET, signer: false }] } },
+    meta: { err: null, preBalances: [5_000_000_000, 0], postBalances: [3_999_995_000, 1_000_000_000], preTokenBalances: [], postTokenBalances: [] },
+  });
+  const rpcWith = (over: Partial<Record<string, (params: unknown[]) => unknown>>) =>
+    ({
+      call: async (method: string, params: unknown[]) => {
+        if (over[method]) return over[method]!(params);
+        if (method === "getTokenAccountsByOwner") return { value: [] };
+        if (method === "getSignaturesForAddress") return Array.from({ length: 6 }, (_, i) => ({ signature: `s${i}`, blockTime: 1000 + i, err: null }));
+        if (method === "getTransaction") return txFor(String(params[0]));
+        throw new Error(`unexpected ${method}`);
+      },
+    }) as unknown as SolanaRpc;
+
+  it("returns what it read when time runs out, and says the rest is missing", async () => {
+    let clock = 0;
+    const r = await collectIncoming(rpcWith({}), WALLET, 0, 5000, { deadline: 40, concurrency: 1, now: () => (clock += 10) });
+    expect(r.truncated).toBe(true);
+    expect(r.transactions).toBeGreaterThan(0);
+    expect(r.transactions).toBeLessThan(6);
+    expect(r.payments.length).toBe(r.transactions);
+  });
+
+  it("skips a transaction the network could not serve instead of failing the statement", async () => {
+    const r = await collectIncoming(rpcWith({ getTransaction: (p) => { if (p[0] === "s2") throw new Error("boom"); return txFor(String(p[0])); } }), WALLET, 0, 5000);
+    expect(r.failedTransactions).toBe(1);
+    expect(r.payments.length).toBe(5);
+    expect(r.truncated).toBe(false);
+  });
+
+  it("still finds SOL payments when the token account list cannot be read", async () => {
+    const r = await collectIncoming(rpcWith({ getTokenAccountsByOwner: () => { throw new Error("too large"); } }), WALLET, 0, 5000);
+    expect(r.skippedAccounts).toBe(2);
+    expect(r.payments.length).toBe(6);
   });
 });

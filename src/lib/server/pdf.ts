@@ -25,7 +25,7 @@ const amount = (minor: number | null, currency: string) => (minor == null ? "No 
 
 function tagOf(l: StatementLine): { text: string; counted: boolean } {
   if (l.selfLinked) return { text: "Not counted: own money", counted: false };
-  if (l.confidence === "solid") return { text: l.payerNew ? "Counted (new payer wallet)" : "Counted", counted: true };
+  if (l.confidence === "solid") return { text: l.payerNew ? "Counted (new payer wallet)" : l.payerBusy ? "Counted (exchange-like wallet)" : "Counted", counted: true };
   if (l.confidence === "market") return { text: "Kept separate: smaller token", counted: false };
   if (l.confidence === "thin") return { text: "Not counted: thin market", counted: false };
   return { text: "Not counted: no price", counted: false };
@@ -99,6 +99,7 @@ export async function statementPdf(shared: Shared, checkUrl: string, explorerUrl
   const counted = live.filter((l) => !l.selfLinked && l.confidence === "solid");
   para(`From ${counted.length} ${counted.length === 1 ? "payment" : "payments"} in well-known coins, sent by other people, each valued at the price on the day it arrived. Income in ${s.stability.monthsWithIncome} of ${s.stability.monthsInPeriod} months. Average month ${amount(s.stability.averageMonthMinor, s.currency)}, lowest month ${amount(s.stability.lowestMonthMinor, s.currency)}.`, 9);
   if (s.totals.marketMinor > 0) para(`Plus ${amount(s.totals.marketMinor, s.currency)} in smaller tokens, priced from live markets and kept as a separate figure.`, 9);
+  if ((s.totals.busyPayerMinor ?? 0) > 0) para(`${amount(s.totals.busyPayerMinor ?? 0, s.currency)} of the total came from exchange-like wallets, which can be the owner's own withdrawals.`, 9);
   if (s.totals.newPayerMinor > 0) para(`${amount(s.totals.newPayerMinor, s.currency)} of the total came from payer wallets created shortly before they paid.`, 9);
   if ((s.totals.dustCount ?? 0) > 0) para(`${s.totals.dustCount} tiny ${s.totals.dustCount === 1 ? "transfer" : "transfers"} worth under 10 US cents ${s.totals.dustCount === 1 ? "is" : "are"} left out as spam.`, 9);
   y -= 10;
@@ -186,7 +187,7 @@ export async function statementPdf(shared: Shared, checkUrl: string, explorerUrl
   y -= 9;
   text(explorerUrl.replace(/^https?:\/\//, "").slice(0, 110), M, 5.8, mono, SOFT);
   y -= 14;
-  para(`${shared.ownerSig ? "Shared by the wallet's owner, who signed for it. " : ""}Payments read from Solana. Price data by CoinGecko. The fingerprint changes if any figure above is changed. This statement lists payments received. It is not a tax document.`, 7.5);
+  para(`${shared.ownerSig ? "Shared by the wallet's owner, who signed for it. " : ""}Payments read from Solana. Data by CoinGecko API (coingecko.com/en/api). The fingerprint changes if any figure above is changed. This statement lists payments received. It is not a tax document.`, 7.5);
 
   const pages = doc.getPages();
   pages.forEach((p, i) => p.drawText(`Prosodos income statement   page ${i + 1} of ${pages.length}`, { x: M, y: 24, size: 7, font: regular, color: SOFT }));

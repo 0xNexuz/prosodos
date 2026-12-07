@@ -199,3 +199,37 @@ describe("spam dust and look-alike tokens", () => {
     expect(safeSymbol(undefined)).toBe("Unknown token");
   });
 });
+
+describe("listed coins that barely trade, and exchange-like payers", () => {
+  const listed = (dayVolumeUsd: number | null): PriceQuote => ({ unitPrice: 1500, unitPriceUsd: null, dayVolumeUsd, source: { kind: "coin", ref: "some-coin", day: "2026-10-05", exactDay: true } });
+
+  it("does not count a listed coin that almost nobody traded that day", () => {
+    expect(classify(coin, listed(12_000), 500).confidence).toBe("thin");
+    expect(classify(coin, listed(5_000_000), 500).confidence).toBe("solid");
+  });
+
+  it("does not count a listed coin when the payment is large against the day's trading", () => {
+    expect(classify(coin, listed(100_000), 20_000).confidence).toBe("thin");
+    expect(classify(coin, listed(100_000), 9_000).confidence).toBe("solid");
+  });
+
+  it("keeps counting a listed coin when the day's volume is unknown", () => {
+    expect(classify(coin, listed(null), 1_000_000).confidence).toBe("solid");
+  });
+
+  it("flags money from an exchange-like wallet and never calls it a regular payer", async () => {
+    const twice: Payment[] = [p("e1", "2026-10-05T10:00:00Z", "C", "1000000000", "received", "Exchange"), p("e2", "2026-11-05T10:00:00Z", "C", "1000000000", "received", "Exchange")];
+    const s = await buildStatement({ ...input, payments: twice, busyPayers: ["Exchange"] });
+    expect(s.totals.busyPayerMinor).toBe(s.totals.verifiedMinor);
+    expect(s.lines.every((l) => l.payerBusy)).toBe(true);
+    expect(s.stability.repeatPayers).toEqual([]);
+    const plain = await buildStatement({ ...input, payments: twice });
+    expect(plain.fingerprint).not.toBe(s.fingerprint);
+  });
+
+  it("leaves older statements' totals unchanged: no exchange field unless there is exchange money", async () => {
+    const s = await buildStatement(input);
+    expect("busyPayerMinor" in s.totals).toBe(false);
+    expect(s.lines.some((l) => "payerBusy" in l)).toBe(false);
+  });
+});

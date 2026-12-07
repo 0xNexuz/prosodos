@@ -114,11 +114,14 @@ export async function computeStatement(q: StatementQuery): Promise<Statement> {
   const fromTs = Date.parse(`${q.from}T00:00:00Z`) / 1000;
   const toTs = Date.parse(`${q.to}T23:59:59Z`) / 1000;
   const t0 = Date.now();
-  const collected = await collectIncoming(mainnetRpc(), q.wallet, fromTs, toTs);
+  // One request has 60 seconds. Reading the chain may use the first 30, so there is always time left to price and answer.
+  const collected = await collectIncoming(mainnetRpc(), q.wallet, fromTs, toTs, { deadline: t0 + 30_000 });
   const t1 = Date.now();
   const received = collected.payments.filter((p) => p.kind === "received");
-  const { book, warnings } = await buildPriceBook(cg, received.map((p) => p.mint), fromTs, toTs, q.currency);
+  const { book, warnings } = await buildPriceBook(cg, received.map((p) => p.mint), fromTs, toTs, q.currency, received.map((p) => ({ mint: p.mint, at: p.blockTime })));
   const t2 = Date.now();
+  if (collected.skippedAccounts > 0) warnings.push("This wallet has more token accounts or history than could be read in time, so some payments may be missing. Choose a shorter period for a complete statement.");
+  if (collected.failedTransactions > 0) warnings.push(`${collected.failedTransactions} ${collected.failedTransactions === 1 ? "transaction" : "transactions"} could not be read from Solana just now and ${collected.failedTransactions === 1 ? "is" : "are"} missing from this statement.`);
   if (collected.truncated) warnings.push("This wallet is very active, so only its most recent activity in the period was read. Choose a shorter period for a complete statement.");
 
   // Who is paying? Biggest payers first, so the check covers the most money.
@@ -134,13 +137,13 @@ export async function computeStatement(q: StatementQuery): Promise<Statement> {
     volume.set(l.sender, (volume.get(l.sender) ?? 0) + (l.valueMinor ?? 0));
   }
   const payers = [...firstPaid.keys()].sort((a, b) => (volume.get(b) ?? 0) - (volume.get(a) ?? 0) || a.localeCompare(b));
-  const { profiles, skipped } = await profilePayers(mainnetRpc(), payers, { max: 40, workers: 8 });
+  const { profiles, skipped } = await profilePayers(mainnetRpc(), payers, { max: 40, workers: 8, deadline: t0 + 44_000 });
   const judged = judgePayers(profiles, firstPaid, new Set([q.wallet, ...collected.paidOut]));
   const linked = new Set([...collected.paidOut, ...judged.linked]);
   const newPayers = judged.newPayers;
   if (skipped > 0) warnings.push(`The ${payers.length - skipped} biggest of ${payers.length} payer wallets were looked into. Payments from the rest are shown without a payer check.`);
 
-  const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period, payments: received, book, paidOut: [...linked], newPayers, warnings });
+  const statement = await buildStatement({ wallet: q.wallet, currency: q.currency, period, payments: received, book, paidOut: [...linked], newPayers, busyPayers: judged.busyPayers, warnings });
   work.set(statement, { cache: "miss", chainMs: t1 - t0, pricesMs: t2 - t1, payersMs: Date.now() - t2, transactions: collected.transactions, payments: received.length, tokens: new Set(received.map((p) => p.mint)).size, payers: payers.length });
   cache.set(key, { at: Date.now(), statement });
   if (cache.size > 200) cache.delete(cache.keys().next().value!);

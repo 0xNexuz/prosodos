@@ -130,6 +130,9 @@ export interface CollectOptions {
   /** Hard cap on transactions fetched, to keep one request bounded. */
   maxTransactions?: number;
   concurrency?: number;
+  /** Stop reading at this time (epoch ms) and return what was read so far. */
+  deadline?: number;
+  now?: () => number;
 }
 
 export interface CollectResult {
@@ -141,6 +144,10 @@ export interface CollectResult {
   transactions: number;
   /** Everyone the wallet itself paid in the period. */
   paidOut: string[];
+  /** Token accounts whose history could not be read in time, or at all. */
+  skippedAccounts: number;
+  /** Transactions that could not be read from the network. */
+  failedTransactions: number;
 }
 
 interface SigInfo {
@@ -158,6 +165,9 @@ interface SigInfo {
  * Limitation: token accounts that were later closed are no longer listed, so
  * payments into them are not found.
  */
+/** How many pages of 1,000 signatures are read for one account before the rest is left. */
+const MAX_SIGNATURE_PAGES = 4;
+
 export async function collectIncoming(
   rpc: SolanaRpc,
   wallet: string,
@@ -166,62 +176,103 @@ export async function collectIncoming(
   opts: CollectOptions = {},
 ): Promise<CollectResult> {
   const maxTransactions = opts.maxTransactions ?? 1000;
-  const concurrency = opts.concurrency ?? 4;
+  const concurrency = opts.concurrency ?? 8;
+  const now = opts.now ?? Date.now;
+  const started = now();
+  const deadline = opts.deadline ?? Infinity;
+  // Finding the transactions gets under half the time; reading them gets the rest.
+  const scanDeadline = deadline === Infinity ? Infinity : started + (deadline - started) * 0.45;
+  let skippedAccounts = 0;
+  let failedTransactions = 0;
 
-  const addresses = new Set<string>([wallet]);
+  // The wallet itself first, then token accounts that hold something, then empty ones.
+  const tokenAccounts: { pubkey: string; holds: boolean }[] = [];
   for (const programId of [TOKEN_PROGRAM, TOKEN_2022_PROGRAM]) {
-    const res = await rpc.call<{ value: { pubkey: string }[] }>("getTokenAccountsByOwner", [
-      wallet,
-      { programId },
-      { encoding: "jsonParsed" },
-    ]);
-    for (const acc of res.value) addresses.add(acc.pubkey);
-  }
-
-  const wanted = new Map<string, number>();
-  for (const address of addresses) {
-    let before: string | undefined;
-    for (;;) {
-      const page = await rpc.call<SigInfo[]>("getSignaturesForAddress", [address, { limit: 1000, ...(before ? { before } : {}) }]);
-      if (page.length === 0) break;
-      let reachedStart = false;
-      for (const s of page) {
-        if (s.blockTime == null) continue;
-        if (s.blockTime < fromTs) {
-          reachedStart = true;
-          break;
-        }
-        if (s.blockTime <= toTs && !s.err) wanted.set(s.signature, s.blockTime);
-      }
-      if (reachedStart || page.length < 1000) break;
-      before = page[page.length - 1]!.signature;
+    try {
+      const res = await rpc.call<{ value: { pubkey: string; account?: { data?: { parsed?: { info?: { tokenAmount?: { amount?: string } } } } } }[] }>("getTokenAccountsByOwner", [
+        wallet,
+        { programId },
+        { encoding: "jsonParsed" },
+      ]);
+      for (const acc of res.value) tokenAccounts.push({ pubkey: acc.pubkey, holds: (acc.account?.data?.parsed?.info?.tokenAmount?.amount ?? "0") !== "0" });
+    } catch {
+      // The list of token accounts could not be read. SOL payments are still found; the statement says so.
+      skippedAccounts += 1;
     }
   }
+  tokenAccounts.sort((a, b) => Number(b.holds) - Number(a.holds));
+  const addresses = [wallet, ...new Set(tokenAccounts.map((t) => t.pubkey).filter((k) => k !== wallet))];
+
+  const wanted = new Map<string, number>();
+  let next = 0;
+  const scan = async () => {
+    for (;;) {
+      const address = addresses[next++];
+      if (!address) return;
+      if (now() > scanDeadline) {
+        skippedAccounts += 1;
+        continue;
+      }
+      try {
+        let before: string | undefined;
+        for (let pageNo = 0; ; pageNo++) {
+          const page = await rpc.call<SigInfo[]>("getSignaturesForAddress", [address, { limit: 1000, ...(before ? { before } : {}) }]);
+          if (page.length === 0) break;
+          let reachedStart = false;
+          for (const s of page) {
+            if (s.blockTime == null) continue;
+            if (s.blockTime < fromTs) {
+              reachedStart = true;
+              break;
+            }
+            if (s.blockTime <= toTs && !s.err) wanted.set(s.signature, s.blockTime);
+          }
+          if (reachedStart || page.length < 1000) break;
+          if (now() > scanDeadline || pageNo >= MAX_SIGNATURE_PAGES - 1) {
+            // Older activity of this very busy account is left unread.
+            skippedAccounts += 1;
+            break;
+          }
+          before = page[page.length - 1]!.signature;
+        }
+      } catch {
+        skippedAccounts += 1;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, addresses.length) }, scan));
 
   // Newest first, then cap.
-  const ordered = [...wanted.entries()].sort((a, b) => b[1] - a[1]).map(([sig]) => sig);
-  const truncated = ordered.length > maxTransactions;
+  const ordered = [...wanted.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([sig]) => sig);
   const queue = ordered.slice(0, maxTransactions);
 
   const payments: Payment[] = [];
   const paidOut = new Set<string>();
   let cursor = 0;
+  let read = 0;
   const worker = async () => {
     for (;;) {
+      if (now() > deadline) return;
       const sig = queue[cursor++];
       if (!sig) return;
-      const tx = await rpc.call<ParsedTx | null>("getTransaction", [
-        sig,
-        { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" },
-      ]);
-      if (tx) {
-        payments.push(...extractIncoming(tx, wallet));
-        for (const who of extractPaidOut(tx, wallet)) paidOut.add(who);
+      try {
+        const tx = await rpc.call<ParsedTx | null>("getTransaction", [
+          sig,
+          { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" },
+        ]);
+        read += 1;
+        if (tx) {
+          payments.push(...extractIncoming(tx, wallet));
+          for (const who of extractPaidOut(tx, wallet)) paidOut.add(who);
+        }
+      } catch {
+        failedTransactions += 1;
       }
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length || 1) }, worker));
+  const truncated = ordered.length > read + failedTransactions;
 
   payments.sort((a, b) => a.blockTime - b.blockTime || a.signature.localeCompare(b.signature));
-  return { payments, truncated, accountsScanned: addresses.size, transactions: queue.length, paidOut: [...paidOut] };
+  return { payments, truncated, accountsScanned: addresses.length, transactions: read, paidOut: [...paidOut], skippedAccounts, failedTransactions };
 }

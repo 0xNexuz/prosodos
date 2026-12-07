@@ -367,7 +367,7 @@ export default function Home() {
           <br />
           2026
         </p>
-        <p>Price data by CoinGecko. Payments read from the Solana network.</p>
+        <p><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Data by CoinGecko API</a>. Payments read from the Solana network.</p>
       </footer>
     </>
   );

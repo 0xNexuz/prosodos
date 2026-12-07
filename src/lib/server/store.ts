@@ -41,8 +41,11 @@ export async function loadShared(id: string): Promise<Shared | null> {
 export async function storageProbe(): Promise<string> {
   if (!storageReady()) throw new Error("Storage is not connected, so share links fall back to the long form.");
   const stamp = new Date().toISOString();
-  await put("health/probe.json", JSON.stringify({ stamp }), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
-  const back = await get("health/probe.json", { access: "private" });
+  // A different note for every minute of the day: reading back a note that was just overwritten can return the old copy for up to a minute.
+  const at = new Date();
+  const path = `health/probe-${at.getUTCHours() * 60 + at.getUTCMinutes()}.json`;
+  await put(path, JSON.stringify({ stamp }), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
+  const back = await get(path, { access: "private" });
   if (!back || back.statusCode !== 200) throw new Error("The note was written but could not be read back.");
   const text = await new Response(back.stream).text();
   if (!text.includes(stamp)) throw new Error("The note read back was not the one just written.");

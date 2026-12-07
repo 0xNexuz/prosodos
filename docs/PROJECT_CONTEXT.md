@@ -207,3 +207,19 @@ Also fixed: check page opened without a link now asks for the link instead of sh
 - VERIFIED by the assistant from the live site: `GET /api/verify?s=jYeneB7VY9F` returns `genuine` with all five checks true; with `&edit=1` it returns `problem` (document, stamp and owner checks false). `GET /api/pdf/jYeneB7VY9F` returns a valid PDF.
 - Demo video made (2:15, 1920x1080, narrated, captioned). Not stored in the repo. Footage is the real interface showing responses recorded from the live site: a public charity donation wallet for the statement, and Eleazar's own stamped statement for the proof, check and tamper scenes. Problem figures: Stripe survey (57% of 2,300+ independent workers in 20 countries would accept stablecoin payouts) and IMF June 2026 (Nigeria about 60% of sub-Saharan stablecoin inflows).
 - Submission form fields still UNKNOWN: the listing page does not expose them without signing in. Known: submit on Superteam Earn by 15 Dec 2026 23:59 UTC.
+
+## 2026-12-07 — outside judging (brutal-judge) and fixes
+
+Three fresh agents judged commit 504f4e0: 60/100, top quarter of roughly 135+ entries, with two same-idea entries in the track. Report: `~/brutal-judge-reports/long-tail/2026-12-07-0915.md` (rivals are named there only).
+Video uploaded by Eleazar: https://youtu.be/ahImiQ2GJtg. APPROVED by Eleazar: fixes 2 to 8.
+
+IMPLEMENTED (70 unit tests, typecheck, build):
+- README rewritten: 5 screenshots, video, proof run, accurate tag table and limits (the listing requires 2 to 4 screenshots).
+- Credit now reads "Data by CoinGecko API" with a link on the statement, check page, footer and PDF.
+- Health storage probe writes a different note per minute (the failure was a cached read of an overwritten note; storage itself was fine).
+- Busy wallets: chain reading has a 30 second budget, reads the wallet and funded token accounts first, tolerates failed calls, and returns a partial statement with a warning instead of an error.
+- Listed coins must have traded at least $50,000 that day, and the payment must be no more than 10% of the day's volume, to count (volume from market_chart).
+- Exchange-like payers (latest 25 transactions inside one hour) are flagged, summed separately, never listed as regular payers; the checker is told. Still counted, because an employer paying from an exchange is common.
+- Long-tail tokens priced from the hour of arrival (pool hourly candles) for up to 24 payments.
+- New optional fields (`payerBusy`, `totals.busyPayerMinor`, `source.at`) are written only when set, so statements stamped earlier still verify.
+OPEN: stamping key is still derived from the CoinGecko key; changing either after stamping invalidates seals. Sample stamps can be repeated (5 a minute per address).

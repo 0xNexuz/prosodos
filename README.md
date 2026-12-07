@@ -2,47 +2,76 @@
 
 **Proof of income for people paid onchain.**
 
-Freelancers, bounty winners and DAO contributors are paid in crypto, then asked by a landlord, bank or embassy to prove what they earn. Prosodos reads the payments a Solana wallet received, values each one at the price on the day it arrived in the owner's own currency, and produces an income statement another person can check.
+Freelancers, bounty winners and DAO contributors are paid in crypto, then asked by a landlord, bank or embassy to prove what they earn. All they have is a wallet screenshot, and screenshots are easy to fake. Prosodos reads the payments a Solana wallet received, values each one at the price on the day it arrived in the owner's own currency, and produces an income statement that another person can check without a wallet or any crypto knowledge.
 
-Built for the Long Tail hackathon (CoinGecko API x Superteam), Consumer Apps track. Everything in this repository was written from 2 December 2026 onward.
+- **Live:** https://prosodos.vercel.app
+- **Demo video (2:15):** https://youtu.be/ahImiQ2GJtg
+- **A real stamped statement you can check:** https://prosodos.vercel.app/s/jYeneB7VY9F
 
-**Live:** https://prosodos.vercel.app (sample statement works; real wallets need the key set on the server)
+Built for the Long Tail hackathon (CoinGecko API x Superteam), Consumer Apps with CoinGecko Data track. Everything in this repository was written from 2 December 2026 onward.
 
-> Status: work in progress. See [What works today](#what-works-today) for exactly what is built and what is not.
+## What it looks like
 
-## Try it in two minutes
+| Start | A statement from a real mainnet wallet |
+|---|---|
+| ![Start page](docs/screens/1-start.jpg) | ![Income statement](docs/screens/2-statement.jpg) |
+
+| Short link, QR and PDF after stamping | What the checker sees |
+|---|---|
+| ![Share panel](docs/screens/3-share.jpg) | ![Check page: genuine](docs/screens/4-check.jpg) |
+
+When someone edits the total, the same check fails:
+
+![Check page after the total was edited](docs/screens/5-edited.jpg)
+
+## Try it in one minute, no wallet needed
+
+1. Open https://prosodos.vercel.app and choose **See a sample**.
+2. Press **Stamp this sample**. You get a short link, a QR code and a PDF.
+3. Open the link, then press the button that edits the total. The check turns red.
+
+The sample uses invented payments and prices and is labelled as such everywhere. To see real data, paste any Solana wallet address on the **Make yours** page.
+
+## Run it yourself
 
 ```bash
 npm install
-npm run dev
+npm run dev          # http://localhost:3000, the sample works with no keys
 ```
 
-Open http://localhost:3000 and click **See a sample statement**. No API key or wallet is needed. The sample uses invented payments and prices and is labelled as such.
-
-To read a real wallet:
+To read real wallets:
 
 ```bash
-cp .env.example .env.local   # then add your CoinGecko key and, ideally, a Solana RPC URL
+cp .env.example .env.local   # add COINGECKO_API_KEY and a mainnet SOLANA_RPC_URL
 npm run dev
 ```
 
-Never commit a real key. `.env*` files are git-ignored; only `.env.example` is tracked.
+Never commit a real key. `.env*` files are git-ignored; only `.env.example` is tracked. On Vercel, set the same names under Project, Settings, Environment Variables.
 
-On Vercel, add the same three names (`COINGECKO_API_KEY`, `COINGECKO_API_PLAN`, `SOLANA_RPC_URL`) under Project → Settings → Environment Variables, then redeploy.
+```bash
+npm test             # 70 unit tests
+npm run typecheck
+```
 
 ## How it decides what counts
 
 1. **Only money someone else sent.** A balance increase counts only when the wallet did not sign the transaction. Swaps, claims and the owner's own transfers are left out.
-2. **Priced on the day it arrived.** Listed coins use CoinGecko's daily history directly in the chosen currency. Long-tail tokens use the daily candle of their most active Solana pool, converted at that day's rate.
-3. **Honest about weak prices.** Every payment gets a tag, and only *Counted* payments are added to the headline total.
+2. **Priced when it arrived.** Listed coins use CoinGecko's daily history directly in the chosen currency. Long-tail tokens use their most active Solana pool: the hour the payment arrived for the most recent payments, the day's close for the rest.
+3. **A listing is not enough.** A coin must actually have traded that day, in size, for its price to count.
+4. **Honest about who paid.** Money that came back from a wallet the owner paid or funded is never counted. Payments from brand-new wallets and from exchange-like wallets are counted but flagged, and the checker is told.
 
-| Tag | Meaning |
+Every payment gets one tag. Only **Counted** payments are in the headline total.
+
+| Tag | Rule |
 |---|---|
-| Counted | Listed on CoinGecko, or traded in a market deep enough to have absorbed the payment that day |
-| Not counted: thin market | Token liquidity under $25,000, or the payment was more than 10% of that day's trading |
-| Not counted: no price | No dependable price for that token on or shortly before that day |
+| Counted | A coin listed on CoinGecko that traded at least $50,000 that day, where the payment was no more than 10% of the day's trading |
+| Kept separate: smaller token | Not listed, but its Solana pool holds at least $25,000 and the payment was no more than 10% of the pool's trading that day. Shown as a second figure, never in the headline |
+| Not counted: thin market | Too little liquidity or trading for the price to be dependable. This includes listed coins that barely traded |
+| Not counted: no price | No dependable price on or shortly before that day |
+| Not counted: your own money | The sender was paid or funded by this wallet |
+| Left out as spam | Worth under 10 US cents. Address-poisoning dust is common on Solana |
 
-The thresholds live in `RULES` in `src/lib/statement.ts`.
+Tokens that are not listed and call themselves USDT, USDC or similar, or use look-alike letters, are shown as "Unlisted token". The thresholds live in `RULES` in `src/lib/statement.ts`.
 
 ## How CoinGecko API is used
 
@@ -50,49 +79,51 @@ The product cannot produce a statement without it.
 
 | Endpoint | Used for |
 |---|---|
-| `/onchain/networks/solana/tokens/multi/{addresses}` | Identify each token received, whether it is a listed coin, its top pool and liquidity |
-| `/coins/{id}/market_chart/range` | Daily price of listed coins in the statement currency (NGN, PHP, EUR and others) |
+| `/onchain/networks/solana/tokens/multi/{addresses}` | Identify each token received, whether it is a listed coin, its deepest pool and its liquidity |
+| `/coins/{id}/market_chart/range` | Daily price **and traded volume** of listed coins in the statement currency (naira, pesos, euros and others). The volume decides whether a listed coin's price is dependable |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/day` | Daily price and volume for long-tail tokens with no coin listing |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | The price in the hour a long-tail payment arrived, for up to 24 payments per statement |
+| `/simple/supported_vs_currencies` | Confirms the chosen currency before any work is done |
+
+Every screen that shows this data, and the PDF, carries "Data by CoinGecko API".
 
 ## How Solana is used
 
-- Payment history is read straight from mainnet: the wallet and every token account it owns, under both the Token and Token-2022 programs.
-- Amounts come from the pre and post balances recorded for each transaction, so the result does not depend on which program moved the funds.
-- The owner signs a free message to prove the wallet is theirs. The server then rebuilds the statement itself and writes its fingerprint to Solana devnet in a memo transaction, built and signed without an SDK.
-- The verify page reads that stamp back, checks the owner's signature, and looks up each payment on mainnet again.
-- `SOLANA_RPC_URL` must be a **mainnet** URL (payments are real). Only the stamp uses devnet, and needs no setting. `/api/health` tells you which network each URL really points at.
+- **Payment history from mainnet**, read over JSON-RPC with no SDK: the wallet and every token account it owns, under both the Token and Token-2022 programs. Amounts come from the pre and post balances of each transaction.
+- **Payer checks.** Each of the biggest payers' own history is read, to exclude money that came from a wallet the owner funded, and to flag wallets created shortly before paying and exchange-like wallets.
+- **Proof of ownership.** The owner signs a message with their wallet (Phantom, Solflare, Backpack). It is a signature only: no transaction and no fee.
+- **Public stamp.** The server rebuilds the statement itself and writes its SHA-256 fingerprint to Solana with the Memo program, in a transaction built and signed without an SDK. Prosodos pays the fee.
+- **Check page.** Reads the stamp back, checks the owner's signature, and looks up every counted payment on mainnet again.
+
+Stamps are on **devnet** for this submission and are labelled "Solana test network" everywhere. Payment history is always mainnet. `STAMP_NETWORK=mainnet` switches stamping to mainnet once the stamping wallet is funded. `/api/health` shows which network each URL really points at.
 
 ## What works today
 
-| Part | Status |
-|---|---|
-| Statement engine (payments in, statement out) | Implemented, unit tested |
-| Sample statement, end to end in the app | Implemented, checked in a browser at desktop and phone sizes |
-| Choosing the period and which payments count, with instant re-total | Implemented, unit tested and checked in a browser |
-| Reading a real wallet from Solana mainnet | Implemented, **not yet run against the live network** |
-| Counting rules that resist faked income (listed coins only in the headline; round-trip payments excluded) | Implemented, unit tested |
-| Stamp on Solana devnet, share link, verify page with tamper test | Implemented; run end to end against a local stand-in network, **not yet run on real devnet** |
-| Live CoinGecko calls (token lookup, NGN history, pool candles) | **Verified on the deployed site** via `/api/health` |
-| PDF | Print layout only ("Print or save as PDF") |
+| Part | Status | Evidence |
+|---|---|---|
+| Statements from real mainnet wallets | Verified live | Public wallets with 48 to 396 transactions over 6 to 24 months built in 2 to 7 seconds (4 Dec) |
+| CoinGecko pricing in local currency | Verified live | `/api/health` probes every endpoint; NGN, GBP and USD statements checked |
+| Owner signature, devnet stamp, short link | Verified live | A real wallet was signed for and stamped from a phone on 6 Dec: `/s/jYeneB7VY9F` |
+| Check page and tamper test | Verified live | `/api/verify?s=jYeneB7VY9F` returns `genuine`; with `&edit=1` it returns `problem` |
+| PDF download | Verified live (file) | `/api/pdf/jYeneB7VY9F` returns a valid PDF |
+| Spam, look-alike tokens, self-payments, thin coins, exchange-like payers | Unit tested (70 tests) | `npm test` |
+| Very busy wallets | Partial by design | Reading stops after 30 seconds and the statement says what is missing. A shorter period gives a complete one |
+| Stamp on mainnet | Built, switched off | Needs real SOL in the stamping wallet |
 
 ## Known limits
 
-- Token accounts that were closed later are no longer listed by the network, so payments into them are not found.
-- Very active wallets are capped at the 400 most recent transactions in the period; the statement says so when this happens.
-- Prices are daily reference prices in UTC, not the exact minute of receipt.
-- Prosodos cannot know that a payment was for work. The owner chooses which payments to include, and a statement is evidence of receipts, not a tax or legal document.
-
-## Tests
-
-```bash
-npm test          # 57 unit tests
-npm run typecheck
-```
-
-## Credits
-
-Price and market data by [CoinGecko](https://www.coingecko.com/en/api).
+- **A statement proves payments arrived, not why.** A loan, a gift or the owner's own exchange withdrawal looks like a payment. The owner unticks what is not income, exchange-like and new payers are flagged, and the checker is told, but a determined person with old wallets and patience can still dress up their own money as income. Treat a statement as supporting evidence.
+- **Payer checks cover the 40 biggest payers and look one step back.** Longer chains of wallets are not followed.
+- **Liquidity is today's.** A long-tail token's pool size is read now, not on the day of the payment; its price and trading volume are from the day.
+- **Very active wallets may be incomplete** for long periods. The statement says so when this happens.
+- **Token accounts that were closed later** are no longer listed by the network, so payments into them are not found.
+- **Stamps are on devnet**, which can be reset. Each stamp also carries Prosodos's own signature, which can be checked without the network.
+- Not a tax or legal document.
 
 ## Sharing a statement
 
-Stamping gives a short link (`/s/<name>`), a scannable square and a "Download PDF" button (a real file built on the server at `/api/pdf/<name>`, so it works on phones and inside wallet apps); the PDF carries both. To make the short link work, a stamped statement is kept in a private Vercel Blob store that only this server reads (`BLOB_READ_WRITE_TOKEN`). Statements that are never stamped are not kept. Without that variable the app falls back to a long link that carries the whole statement inside it.
+Stamping gives a short link (`/s/<name>`), a QR code and a "Download PDF" button (a real file built on the server at `/api/pdf/<name>`, so it works on phones and inside wallet apps). To make the short link work, a stamped statement is kept in a private Vercel Blob store that only this server reads (`BLOB_READ_WRITE_TOKEN`). Statements that are never stamped are not kept. Without that variable the app falls back to a long link that carries the whole statement inside it.
+
+## Credits
+
+[Data by CoinGecko API](https://www.coingecko.com/en/api). Payments read from the Solana network.
