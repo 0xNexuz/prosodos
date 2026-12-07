@@ -36,6 +36,8 @@ export default function VerifyPage() {
   const [pasted, setPasted] = useState("");
   /** Set when the statement was opened by its short link, which is what the PDF is filed under. */
   const [shortId, setShortId] = useState<string | null>(null);
+  /** The "try to cheat" test is for samples. On a real statement it only shows when the link asks for it (?try=1). */
+  const [tryIt, setTryIt] = useState(false);
 
   async function check(payload: Shared) {
     setBusy(true);
@@ -70,6 +72,7 @@ export default function VerifyPage() {
 
   useEffect(() => {
     const short = new URLSearchParams(window.location.search).get("s");
+    setTryIt(new URLSearchParams(window.location.search).get("try") === "1");
     const packed = window.location.hash.slice(1);
     if (short) {
       openShort(short);
@@ -251,12 +254,14 @@ export default function VerifyPage() {
                 Income in {s.stability.monthsWithIncome} of {s.stability.monthsInPeriod} months. Average month {money(s.stability.averageMonthMinor, s.currency)}, lowest month {money(s.stability.lowestMonthMinor, s.currency)}.
               </p>
 
-              <div className="tamper">
-                <button type="button" className="btn ghost" onClick={toggleTamper} disabled={busy}>
-                  {tampered ? "Put the real total back" : `Try to cheat: add ${money(100_000_000, s.currency)} to the total`}
-                </button>
-                <p className="prove-small">{tampered ? "The total above was edited after stamping. Look at the result: the check catches it." : "Curious whether an edited statement would slip through? Press this and watch the check."}</p>
-              </div>
+              {(s.sample || tryIt) && (
+                <div className="tamper">
+                  <button type="button" className="btn ghost" onClick={toggleTamper} disabled={busy}>
+                    {tampered ? "Put the real total back" : `Try to cheat: add ${money(100_000_000, s.currency)} to the total`}
+                  </button>
+                  <p className="prove-small">{tampered ? "The total above was edited after stamping. Look at the result: the check catches it." : "Curious whether an edited statement would slip through? Press this and watch the check."}</p>
+                </div>
+              )}
 
               <h2 className="section-title">Payments counted</h2>
               <ul className="lines plain">

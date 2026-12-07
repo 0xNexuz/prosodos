@@ -7,6 +7,7 @@ Freelancers, bounty winners and DAO contributors are paid in crypto, then asked 
 - **Live:** https://prosodos.vercel.app
 - **Demo video (2:30):** https://youtu.be/P2Q0_97bTxU
 - **A real stamped statement you can check:** https://prosodos.vercel.app/s/jYeneB7VY9F
+- **The same statement with the "try to cheat" button** (shown on samples, hidden on real statements unless the link asks): https://prosodos.vercel.app/verify?s=jYeneB7VY9F&try=1
 
 Built for the Long Tail hackathon (CoinGecko API x Superteam), Consumer Apps with CoinGecko Data track. Everything in this repository was written from 2 December 2026 onward.
 
