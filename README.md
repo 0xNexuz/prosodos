@@ -25,7 +25,8 @@ Built for the Long Tail hackathon (CoinGecko API x Superteam), Consumer Apps wit
 
 1. Open https://prosodos.vercel.app and choose **See a sample**.
 2. Press **Stamp this sample**. You get a short link, a QR code and a PDF.
-3. Open the link, then press the button that edits the total. The check turns red.
+3. Open the link, then press **Try to cheat**, which edits the total. The check turns red. (That button is only on samples; real statements do not carry it.)
+4. Go back to **Make yours**: the statement is listed under **Your recent statements**, with its link and PDF.
 
 The sample uses invented payments and prices and is labelled as such everywhere. To see real data, paste any Solana wallet address on the **Make yours** page.
 
@@ -100,13 +101,13 @@ Stamps are on **devnet** for this submission and are labelled "Solana test netwo
 |---|---|---|
 | Statements from real mainnet wallets | Verified live | Ordinary wallets with 48 to 396 transactions over 6 to 24 months built in 2 to 7 seconds (4 Dec). Very busy wallets take about 30 seconds and come back partial |
 | CoinGecko pricing in local currency | Verified live | `/api/health` probes every endpoint; NGN, GBP and USD statements checked |
-| Owner signature, devnet stamp, short link | Verified live | A real wallet was signed for and stamped from a phone on 6 Dec: `/s/jYeneB7VY9F` |
+| Owner signature, devnet stamp, short link | Verified live | A real wallet was signed for and stamped from a phone on 6 Dec: `/s/jYeneB7VY9F`. Stamped again on 7 Dec on the current build: `/s/e3sEZs6zrcK`, which checks as genuine with one payment flagged as coming from an exchange-like wallet |
 | Check page and tamper test | Verified live | `/api/verify?s=jYeneB7VY9F` returns `genuine`; `&edit=1` (total), `&edit=avg` (average month) and `&edit=name` (token name) each return `problem` |
-| PDF download | Verified live (file) | `/api/pdf/jYeneB7VY9F` returns a valid PDF |
+| PDF download | Verified live (file) | `/api/pdf/jYeneB7VY9F` and `/api/pdf/e3sEZs6zrcK` return valid PDFs. The button is on the stamping screen, in Your recent statements, and on the check page when the statement passes |
 | Spam, look-alike tokens, self-payments, thin coins, exchange-like payers, edited copies | Unit tested (93 tests) | `npm test` |
 | Very busy wallets | Partial by design | Reading stops after 30 seconds. The statement says from which day it could be read, monthly figures cover only that span, and the checker sees the same note |
 | Stamp on mainnet | Built, switched off | Needs real SOL in the stamping wallet |
-| Your recent statements | Checked locally | Statements stamped in a browser are remembered on that device (no account) with their link and PDF. Not shared across devices |
+| Your recent statements | Checked in a browser; confirmed by the owner on the live site, 7 Dec | Statements stamped in a browser are remembered on that device (no account) with their link and PDF. Not shared across devices; a "clear this list" button is there for shared devices |
 
 ## Known limits
 
@@ -118,12 +119,17 @@ Stamps are on **devnet** for this submission and are labelled "Solana test netwo
 - **Liquidity is today's.** A long-tail token's pool size is read now, not on the day of the payment; its price and trading volume are from the day.
 - **Very active wallets may be incomplete** for long periods. The statement says so when this happens.
 - **Token accounts that were closed later** are no longer listed by the network, so payments into them are not found.
+- **Recent statements live in one browser.** Clearing browser data or switching device loses the list, though every link keeps working.
 - **Stamps are on devnet**, which can be reset. Each stamp also carries Prosodos's own signature, which can be checked without the network.
 - Not a tax or legal document.
 
 ## Sharing a statement
 
-Stamping gives a short link (`/s/<name>`), a QR code and a "Download PDF" button (a real file built on the server at `/api/pdf/<name>`, so it works on phones and inside wallet apps). To make the short link work, a stamped statement is kept in a Vercel Blob store that only this server can open (`BLOB_READ_WRITE_TOKEN`). The short name is random, and anyone who has the link can read that statement, which is the point of sharing it. Statements that are never stamped are not kept. Without that variable the app falls back to a long link that carries the whole statement inside it.
+Stamping gives a short link (`/s/<name>`), a QR code and a "Download PDF" button (a real file built on the server at `/api/pdf/<name>`, so it works on phones and inside wallet apps). To make the short link work, a stamped statement is kept in a Vercel Blob store that only this server can open (`BLOB_READ_WRITE_TOKEN`). The short name is random, and anyone who has the link can read that statement, which is the point of sharing it. Statements that are never stamped are not kept.
+
+There are no accounts. The browser that stamped a statement remembers its link (up to 12, under **Your recent statements**), so the owner can copy the link or download the PDF again later. That list never leaves the device. The person checking a statement can also download the PDF from the check page, as long as the statement passes.
+
+Without that variable the app falls back to a long link that carries the whole statement inside it.
 
 ## Credits
 
