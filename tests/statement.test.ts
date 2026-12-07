@@ -322,3 +322,18 @@ describe("third-round loopholes", () => {
     expect(s.totals.linkedCount).toBe(1);
   });
 });
+
+describe("fourth-round fixes", () => {
+  it("says so when the day's trading volume was not available, instead of passing silently", async () => {
+    const s = await buildStatement(input);
+    expect(s.warnings.some((w) => w.includes("trading volume was not available"))).toBe(true);
+    const sample = await sampleStatement([]);
+    expect(sample.warnings.some((w) => w.includes("trading volume"))).toBe(false);
+  });
+
+  it("gives no such note when the volume is known", async () => {
+    const known: PriceBook = { meta: () => coin, usdRate: () => 1, quote: (_m, day) => ({ unitPrice: 1, unitPriceUsd: null, dayVolumeUsd: 9_000_000, source: { kind: "coin", ref: "usd-coin", day, exactDay: true } }) };
+    const s = await buildStatement({ ...input, book: known });
+    expect(s.warnings).toEqual([]);
+  });
+});

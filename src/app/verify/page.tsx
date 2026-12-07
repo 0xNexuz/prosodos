@@ -13,13 +13,13 @@ type Result = { verdict: "genuine" | "sample" | "problem" | "incomplete"; checks
 const TITLES: Record<keyof Result["checks"], string> = {
   document: "Nothing has been changed",
   stamp: "Stamped on Solana by Prosodos",
-  owner: "Shared by the wallet's owner",
+  owner: "Signed by the wallet's owner",
   payments: "Payments found on Solana",
   payers: "Who paid",
 };
 
 const VERDICT: Record<Result["verdict"], { word: string; line: string; tone: string }> = {
-  genuine: { word: "Genuine", line: "This statement is exactly as Prosodos made it, and it was shared by the owner of the wallet.", tone: "green" },
+  genuine: { word: "Genuine", line: "The figures are exactly as Prosodos worked them out, and the wallet's owner signed for them. This shows payments arrived. It does not prove who paid or why, so read the notes below.", tone: "green" },
   sample: { word: "Sample checks out", line: "This is a sample with invented data. It shows what a real check looks like.", tone: "green" },
   problem: { word: "Do not rely on this", line: "At least one check failed. Ask the sender for a fresh link.", tone: "red" },
   incomplete: { word: "Could not finish", line: "Some checks could not be completed just now. Nothing looked wrong. Please try again in a minute.", tone: "blue" },

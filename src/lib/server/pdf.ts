@@ -101,6 +101,7 @@ export async function statementPdf(shared: Shared, checkUrl: string, explorerUrl
   if (s.totals.marketMinor > 0) para(`Plus ${amount(s.totals.marketMinor, s.currency)} in smaller tokens, priced from live markets and kept as a separate figure.`, 9);
   if ((s.totals.busyPayerMinor ?? 0) > 0) para(`${amount(s.totals.busyPayerMinor ?? 0, s.currency)} of the total came from exchange-like wallets, which can be the owner's own withdrawals.`, 9);
   if (s.totals.newPayerMinor > 0) para(`${amount(s.totals.newPayerMinor, s.currency)} of the total came from payer wallets created shortly before they paid.`, 9);
+  if ((s.totals.linkedCount ?? 0) > 0) para(`${s.totals.linkedCount} ${s.totals.linkedCount === 1 ? "payment" : "payments"} came from a wallet the owner had paid or funded and ${s.totals.linkedCount === 1 ? "is" : "are"} not counted.`, 9);
   if ((s.totals.dustCount ?? 0) > 0) para(`${s.totals.dustCount} tiny ${s.totals.dustCount === 1 ? "transfer" : "transfers"} worth under 10 US cents ${s.totals.dustCount === 1 ? "is" : "are"} left out as spam.`, 9);
   y -= 10;
 

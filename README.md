@@ -45,7 +45,7 @@ npm run dev
 Never commit a real key. `.env*` files are git-ignored; only `.env.example` is tracked. On Vercel, set the same names under Project, Settings, Environment Variables.
 
 ```bash
-npm test             # 86 unit tests
+npm test             # 88 unit tests
 npm run typecheck
 ```
 
@@ -102,14 +102,17 @@ Stamps are on **devnet** for this submission and are labelled "Solana test netwo
 | Owner signature, devnet stamp, short link | Verified live | A real wallet was signed for and stamped from a phone on 6 Dec: `/s/jYeneB7VY9F` |
 | Check page and tamper test | Verified live | `/api/verify?s=jYeneB7VY9F` returns `genuine`; `&edit=1` (total), `&edit=avg` (average month) and `&edit=name` (token name) each return `problem` |
 | PDF download | Verified live (file) | `/api/pdf/jYeneB7VY9F` returns a valid PDF |
-| Spam, look-alike tokens, self-payments, thin coins, exchange-like payers, edited copies | Unit tested (86 tests) | `npm test` |
+| Spam, look-alike tokens, self-payments, thin coins, exchange-like payers, edited copies | Unit tested (88 tests) | `npm test` |
 | Very busy wallets | Partial by design | Reading stops after 30 seconds. The statement says from which day it could be read, monthly figures cover only that span, and the checker sees the same note |
 | Stamp on mainnet | Built, switched off | Needs real SOL in the stamping wallet |
 
 ## Known limits
 
 - **A statement proves payments arrived, not why.** A loan, a gift or the owner's own exchange withdrawal looks like a payment. The owner unticks what is not income, exchange-like and new payers are flagged, and the checker is told, but a determined person with old wallets and patience can still dress up their own money as income. Treat a statement as supporting evidence.
-- **Payer checks cover the 40 biggest payers and look one step back.** Longer chains of wallets are not followed.
+- **Payer checks cover the 40 biggest payers and look one step back.** Longer chains of wallets are not followed, a payer wallet with a long history is not traced at all, and a wallet the owner paid before the period started is not recognised.
+- **A link proves the statement, not the sender.** The owner's signature shows the owner made the statement. Anyone holding the link can show it, so a checker should receive it from the person directly.
+- **The trading test is per day.** A thin listed coin received in small amounts over many days can still count, and many tiny payments can make more months look active. "Lowest month" and the payment list show this to a careful reader.
+- **When CoinGecko has no volume for a day**, the trading test cannot be applied; the statement carries a note saying so.
 - **Liquidity is today's.** A long-tail token's pool size is read now, not on the day of the payment; its price and trading volume are from the day.
 - **Very active wallets may be incomplete** for long periods. The statement says so when this happens.
 - **Token accounts that were closed later** are no longer listed by the network, so payments into them are not found.
@@ -118,7 +121,7 @@ Stamps are on **devnet** for this submission and are labelled "Solana test netwo
 
 ## Sharing a statement
 
-Stamping gives a short link (`/s/<name>`), a QR code and a "Download PDF" button (a real file built on the server at `/api/pdf/<name>`, so it works on phones and inside wallet apps). To make the short link work, a stamped statement is kept in a private Vercel Blob store that only this server reads (`BLOB_READ_WRITE_TOKEN`). Statements that are never stamped are not kept. Without that variable the app falls back to a long link that carries the whole statement inside it.
+Stamping gives a short link (`/s/<name>`), a QR code and a "Download PDF" button (a real file built on the server at `/api/pdf/<name>`, so it works on phones and inside wallet apps). To make the short link work, a stamped statement is kept in a Vercel Blob store that only this server can open (`BLOB_READ_WRITE_TOKEN`). The short name is random, and anyone who has the link can read that statement, which is the point of sharing it. Statements that are never stamped are not kept. Without that variable the app falls back to a long link that carries the whole statement inside it.
 
 ## Credits
 

@@ -14,4 +14,4 @@ export type StampNetwork = "devnet" | "mainnet";
 export const explorerTx = (signature: string, network: StampNetwork = "devnet") => `https://explorer.solana.com/tx/${signature}${network === "devnet" ? "?cluster=devnet" : ""}`;
 
 /** Words for people: which network the public record sits on. */
-export const networkLabel = (network: StampNetwork = "devnet") => (network === "mainnet" ? "Solana" : "Solana test network");
+export const networkLabel = (network: StampNetwork = "devnet") => (network === "mainnet" ? "Solana main network" : "Solana test network");

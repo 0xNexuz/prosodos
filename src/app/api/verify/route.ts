@@ -4,7 +4,7 @@ import { memoText, networkLabel, ownershipMessage, type StampNetwork } from "@/l
 import { readStamp, sealIsValid } from "@/lib/server/anchor";
 import { checkRate, failure, mainnetRpc, UserError } from "@/lib/server/compute";
 import { verifyDetached } from "@/lib/server/ed25519";
-import { ID_RE, loadShared, shortId } from "@/lib/server/store";
+import { ID_RE, loadKept, loadShared } from "@/lib/server/store";
 import { extractIncoming, type ParsedTx } from "@/lib/solana/incoming";
 import { checkDocument, formatAmount } from "@/lib/statement";
 import type { Statement } from "@/lib/types";
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     const tx = typeof body.tx === "string" ? body.tx : "";
 
     // 1. document: fingerprint, sums, and (when we kept the stamped copy) that this is that copy.
-    const kept = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(tx) ? await loadShared(shortId(tx)).catch(() => null) : null;
+    const kept = await loadKept(tx).catch(() => null);
     const doc = await checkDocument(s, kept && kept.tx === tx ? kept.statement : null);
     const recomputed = doc.fingerprint;
     const document: Check = { ok: doc.ok, detail: doc.detail };
@@ -46,7 +46,9 @@ export async function POST(req: Request) {
     // 2. stamp: the public record on Solana, backed by Prosodos's own signature that needs no network.
     let stamp: Check;
     let stampedAt: number | null = null;
-    const network: StampNetwork = body.network === "mainnet" ? "mainnet" : "devnet";
+    // The network comes from the copy kept at stamping when there is one, so a link cannot relabel a test stamp as a main-network one.
+    const claimedNetwork = kept?.network ?? body.network;
+    const network: StampNetwork = claimedNetwork === "mainnet" ? "mainnet" : "devnet";
     const where = networkLabel(network);
     const sealed = typeof body.seal === "string" && sealIsValid(memoText({ wallet: s.wallet, fingerprint: recomputed, sample: s.sample }), body.seal);
     const record = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(tx) ? await readStamp(tx, network).catch(() => undefined) : null;
@@ -68,7 +70,7 @@ export async function POST(req: Request) {
       const sig = base58Decode(typeof body.ownerSig === "string" ? body.ownerSig : "");
       const pub = base58Decode(s.wallet);
       const ok = !!sig && !!pub && verifyDetached(pub, new TextEncoder().encode(ownershipMessage(s.wallet, recomputed)), sig);
-      owner = ok ? { ok: true, detail: "The person who shared this controls the wallet: they signed for this statement with it." } : { ok: false, detail: "There is no valid signature from this wallet for this statement." };
+      owner = ok ? { ok: true, detail: "The wallet's owner signed for this exact statement. That shows the owner made it. It does not show that whoever sent you the link is the owner, so ask for it from the person directly." } : { ok: false, detail: "There is no valid signature from this wallet for this statement." };
     }
 
     // 4. payments
@@ -106,6 +108,13 @@ export async function POST(req: Request) {
     const fresh = headline.filter((l) => l.payerNew).length;
     const busy = headline.filter((l) => l.payerBusy).length;
     const payers: Check = s.sample && fresh === 0 ? { ok: null, detail: "Sample payers are invented." } : busy > 0 && fresh === 0 ? { ok: null, detail: `${busy} of ${headline.length} counted payments came from exchange-like wallets. That can be an employer paying from an exchange, or this person's own withdrawal. It is worth asking which.` } : fresh === 0 ? { ok: true, detail: "The biggest payers were looked into. None was a brand-new wallet, an exchange-like wallet, or a wallet this person paid in the period. Payer wallets with a long history are not traced further back, so this does not prove who they belong to." } : { ok: null, detail: `${fresh} of ${headline.length} counted payments came from a payer wallet created less than 30 days before it paid. That can be a new client. It is worth asking who they are.` };
+
+    // Money that looked like the owner's own is never counted, but the reader should know it was there.
+    const own = s.totals.linkedCount ?? 0;
+    if (own > 0) {
+      payers.detail += ` ${own} ${own === 1 ? "payment" : "payments"} came from a wallet this person had paid or funded, and ${own === 1 ? "is" : "are"} not counted.`;
+      if (payers.ok === true) payers.ok = null;
+    }
 
     const checks = { document, stamp, owner, payments, payers };
     const anyFail = Object.values(checks).some((c) => c.ok === false);
