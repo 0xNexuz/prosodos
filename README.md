@@ -5,7 +5,7 @@
 Freelancers, bounty winners and DAO contributors are paid in crypto, then asked by a landlord, bank or embassy to prove what they earn. All they have is a wallet screenshot, and screenshots are easy to fake. Prosodos reads the payments a Solana wallet received, values each one at the price on the day it arrived in the owner's own currency, and produces an income statement that another person can check without a wallet or any crypto knowledge.
 
 - **Live:** https://prosodos.vercel.app
-- **Demo video (2:15):** https://youtu.be/ahImiQ2GJtg
+- **Demo video (2:30):** https://youtu.be/P2Q0_97bTxU
 - **A real stamped statement you can check:** https://prosodos.vercel.app/s/jYeneB7VY9F
 
 Built for the Long Tail hackathon (CoinGecko API x Superteam), Consumer Apps with CoinGecko Data track. Everything in this repository was written from 2 December 2026 onward.
