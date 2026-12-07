@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { base58Encode } from "@/lib/base58";
 import { explorerTx, networkLabel, ownershipMessage, type StampNetwork } from "@/lib/proof";
+import { addRecent, readRecent, writeRecent } from "@/lib/recent";
 import { pack } from "@/lib/share";
 import type { Statement } from "@/lib/types";
 import { QrCode } from "./QrCode";
@@ -56,7 +57,11 @@ export function ProvePanel({ statement }: { statement: Statement }) {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "The statement could not be stamped. Please try again.");
       const network = (body.network === "mainnet" ? "mainnet" : "devnet") as StampNetwork;
-      if (typeof body.short === "string" && body.short) setDone({ link: `${window.location.origin}/s/${body.short}`, short: true, tx: body.tx as string, network });
+      if (typeof body.short === "string" && body.short) {
+        setDone({ link: `${window.location.origin}/s/${body.short}`, short: true, tx: body.tx as string, network });
+        // Remembered on this device so the link and PDF can be found again later.
+        writeRecent(addRecent(readRecent(), { id: body.short, wallet: statement.wallet, currency: statement.currency, totalMinor: statement.totals.verifiedMinor, from: statement.period.from, to: statement.period.to, at: new Date().toISOString(), sample: statement.sample }));
+      }
       else {
         // Storage was unavailable, so the statement travels inside the link instead.
         const packed = await pack({ statement: body.statement as Statement, tx: body.tx as string, network, seal: body.seal as string | undefined, ownerSig: body.ownerSig as string | undefined });
@@ -117,7 +122,7 @@ export function ProvePanel({ statement }: { statement: Statement }) {
           </span>
           <p className="section-help">
             {done.short
-              ? "Send this link, or download the statement as a PDF: the link and the square are printed on it. Whoever is asking needs no wallet and no account. We keep a copy of this stamped statement so the link works."
+              ? "Send this link, or download the statement as a PDF: the link and the square are printed on it. Whoever is asking needs no wallet and no account. We keep a copy of this stamped statement so the link works, and this browser remembers it under Your recent statements."
               : "Send this link to whoever is asking. They need no wallet and no account. Everything they check is inside the link."}
           </p>
           <div className="share-row">

@@ -249,3 +249,5 @@ IMPLEMENTED after run 4 (88 tests): new short names are random, with a separate 
 UNVERIFIED: a fresh stamp on the live site after the storage change (needs a browser). NOT fixed: tracing long-history payers, cross-day splitting, devnet stamp, key derivation, video predates the code.
 
 2026-12-07: Demo video remade on the current build (2:30; 88 tests, five CoinGecko endpoints, payer flags, check recomputes monthly figures). Uploaded by Eleazar: https://youtu.be/P2Q0_97bTxU (replaces ahImiQ2GJtg). README link updated.
+
+2026-12-07: Added "Your recent statements": statements stamped in a browser are remembered on that device (localStorage, max 12, no account) and listed on the make page and the empty check page with Copy link, Open check, Download PDF and Remove. IMPLEMENTED and checked locally in a browser at 1280 and 390 wide; 93 tests pass. Not cross-device by design (owner decision: no wallet sign-in yet).

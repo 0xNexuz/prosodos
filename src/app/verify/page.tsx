@@ -1,5 +1,6 @@
 "use client";
 
+import { RecentStatements } from "@/components/RecentStatements";
 import { Logo } from "@/components/Logo";
 import { useEffect, useState } from "react";
 import { longDate, money, shortAddress, tokenAmount } from "@/lib/format";
@@ -168,6 +169,7 @@ export default function VerifyPage() {
             </p>
           </form>
         )}
+        {empty && <RecentStatements />}
         {error && (
           <p className="notice error" role="alert">
             {error}

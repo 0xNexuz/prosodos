@@ -4,6 +4,7 @@ import { Logo } from "@/components/Logo";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HeroArt } from "@/components/HeroArt";
 import { Reveal } from "@/components/Reveal";
+import { RecentStatements } from "@/components/RecentStatements";
 import { StatementView } from "@/components/StatementView";
 import { Destinations, KeyCity, PriceBand, Whirl, type StepId } from "@/components/Story";
 import { Tally } from "@/components/Tally";
@@ -321,6 +322,7 @@ export default function Home() {
                 </form>
               </div>
             </Reveal>
+            <RecentStatements />
           </div>
         </section>
 

@@ -45,7 +45,7 @@ npm run dev
 Never commit a real key. `.env*` files are git-ignored; only `.env.example` is tracked. On Vercel, set the same names under Project, Settings, Environment Variables.
 
 ```bash
-npm test             # 88 unit tests
+npm test             # 93 unit tests
 npm run typecheck
 ```
 
@@ -105,6 +105,7 @@ Stamps are on **devnet** for this submission and are labelled "Solana test netwo
 | Spam, look-alike tokens, self-payments, thin coins, exchange-like payers, edited copies | Unit tested (88 tests) | `npm test` |
 | Very busy wallets | Partial by design | Reading stops after 30 seconds. The statement says from which day it could be read, monthly figures cover only that span, and the checker sees the same note |
 | Stamp on mainnet | Built, switched off | Needs real SOL in the stamping wallet |
+| Your recent statements | Checked locally | Statements stamped in a browser are remembered on that device (no account) with their link and PDF. Not shared across devices |
 
 ## Known limits
 
